@@ -641,7 +641,8 @@ export const STRETCH: Record<string, { long: string[]; short: string[]; pos: [st
     long: ["Seated Leg Curl", "Romanian Deadlift", "Romanian Deadlift from Deficit", "Stiff-Legged Barbell Deadlift", "Stiff-Legged Dumbbell Deadlift",
       "Smith Machine Stiff-Legged Deadlift", "Good Morning", "Wide Stance Stiff Legs"],
     short: ["Lying Leg Curls", "Standing Leg Curl", "Ball Leg Curl"],
-    pos: ["with the hips straight", "with the hips bent forward"], example: "Seated leg curl",
+    // a standing leg curl is often done leaning a little forward: the hips bend slightly, far less than seated (M-307)
+    pos: ["with the hips straight or only slightly bent", "with the hips bent forward"], example: "Seated leg curl",
   },
   calves: {
     long: ["Standing Calf Raises", "Standing Barbell Calf Raise", "Standing Dumbbell Calf Raise", "Smith Machine Calf Raise", "Calf Press On The Leg Press Machine",
