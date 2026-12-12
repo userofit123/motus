@@ -21,7 +21,8 @@ const heartHint = computed(() => { const a = avail.data.value; return list([a?.r
 const PAGES = computed<[to: string, label: string, icon: string, hint: string][]>(() => [
   ["/exercises", "Exercises", "dumbbell", "The library, and your own"], ["/body", "Body", "scale", "Weight, measurements, photos, about you"],
   ...(avail.data.value?.sleep ? [["/stats?tab=sleep", "Sleep", "moon", sleepHint.value] as [string, string, string, string]] : []),
-  ...(avail.data.value?.heart ? [["/stats?tab=heart", "Heart", "heart", heartHint.value] as [string, string, string, string]] : [])]);
+  ...(avail.data.value?.heart ? [["/stats?tab=heart", "Heart", "heart", heartHint.value] as [string, string, string, string]] : []),
+  ...(s.value.features.fasting ? [["/fasting", "Fasting", "clock", "Your fasts, timed against a window"] as [string, string, string, string]] : [])]);
 </script>
 
 <template>

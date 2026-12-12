@@ -13,6 +13,7 @@ import { libraryRoutes } from "./modules/library";
 import { routineRoutes } from "./modules/routines";
 import { workoutRoutes } from "./modules/workouts";
 import { noteRoutes } from "./modules/notes";
+import { fastRoutes } from "./modules/fasts";
 import { goalRoutes } from "./modules/goals";
 import { activityRoutes } from "./modules/activities";
 import { scheduleRoutes } from "./modules/schedule";
@@ -50,7 +51,7 @@ export async function createEngine(db: Db, opts: { mode: "server" | "local"; now
   await migrate(db);
   if (opts.seed !== false) await seedCatalog(db);
   const router = new Router();
-  for (const add of [settingsRoutes, libraryRoutes, routineRoutes, workoutRoutes, noteRoutes, goalRoutes, activityRoutes, scheduleRoutes, statsRoutes, dataRoutes, programRoutes, syncRoutes, activityLogRoutes, healthRoutes, healthRecordRoutes]) add(router);
+  for (const add of [settingsRoutes, libraryRoutes, routineRoutes, workoutRoutes, noteRoutes, goalRoutes, activityRoutes, scheduleRoutes, statsRoutes, dataRoutes, programRoutes, syncRoutes, activityLogRoutes, healthRoutes, healthRecordRoutes, fastRoutes]) add(router);
   const listeners = new Set<Listener>();
   const now = opts.now ?? (() => new Date());
 

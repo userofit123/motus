@@ -1,0 +1,62 @@
+// Fasting (optional feature "fasting", M-301): start a fast against a window (16:8, OMAD, hours of your own), end it,
+// fix its times afterwards, or delete it. One fast runs at a time. A fast is nutrition, not training: nothing here
+// touches workouts, activities or the training and activity scores.
+import { FAST_PLANS, CUSTOM_FAST, FAST_MIN_H, FAST_MAX_H } from "@motus/shared";
+import type { Router } from "../router";
+import type { Sql } from "../db";
+import { camel, id, oneOf, numOrNull, isoTime } from "../util";
+import { uuidv7 } from "../ids";
+import { bad, notFound } from "../errors";
+
+const PLAN_IDS = [...FAST_PLANS.map((p) => p.id), CUSTOM_FAST];
+// a start or end a little ahead of this clock is a device whose clock runs fast, not a fast set in the future
+const SKEW_MS = 5 * 60_000;
+
+/** A preset's own hours; a custom fast's from what was sent. */
+function planHours(plan: string, h: unknown): number {
+  const p = FAST_PLANS.find((x) => x.id === plan);
+  if (p) return p.hours;
+  const n = numOrNull(h, FAST_MIN_H, FAST_MAX_H);
+  if (n == null) throw bad(`Pick a length from ${FAST_MIN_H} to ${FAST_MAX_H} hours`);
+  return Math.round(n * 10) / 10;
+}
+const notAhead = (t: string, what: string) => { if (new Date(t).getTime() > Date.now() + SKEW_MS) throw bad(`The ${what} can't be in the future`); return t; };
+const one = async (q: Sql, fid: string) => {
+  const r = (await q.query("SELECT * FROM fasts WHERE id = $1", [fid])).rows[0];
+  if (!r) throw notFound("Fast not found");
+  return camel(r);
+};
+
+export function fastRoutes(r: Router) {
+  // newest first: the running one (if any) on top, then the finished ones
+  r.get("/fasts", async ({ q }, _p, _b, qs) => {
+    const limit = Math.min(500, Math.max(1, Number(qs.limit) || 100));
+    return (await q.query("SELECT * FROM fasts ORDER BY (ended_at IS NULL) DESC, started_at DESC LIMIT $1", [limit])).rows.map((x: any) => camel(x));
+  });
+  r.post("/fasts", async (ctx, _p, b) => {
+    if ((await ctx.q.query("SELECT 1 FROM fasts WHERE ended_at IS NULL LIMIT 1")).rows.length) throw bad("A fast is already running. End it first.");
+    const plan = oneOf(b.plan, PLAN_IDS, CUSTOM_FAST);
+    const fid = uuidv7(), started = notAhead(isoTime(b.startedAt, new Date().toISOString()), "start");
+    await ctx.q.query("INSERT INTO fasts (id, user_id, started_at, target_h, plan) VALUES ($1,$2,$3,$4,$5)", [fid, ctx.userId, started, planHours(plan, b.targetH), plan]);
+    ctx.changed("fast");
+    return one(ctx.q, fid);
+  });
+  // a partial edit: end it (endedAt), fix when it started or ended, or change its window
+  r.put("/fasts/:id", async (ctx, p, b) => {
+    const f = await one(ctx.q, id(p.id));
+    const plan = b.plan !== undefined ? oneOf(b.plan, PLAN_IDS, CUSTOM_FAST) : f.plan;
+    const target = b.plan !== undefined || b.targetH !== undefined ? planHours(plan, b.targetH ?? f.targetH) : f.targetH;
+    const started = b.startedAt !== undefined ? notAhead(isoTime(b.startedAt), "start") : new Date(f.startedAt).toISOString();
+    const ended = b.endedAt === undefined ? (f.endedAt ? new Date(f.endedAt).toISOString() : null) : b.endedAt === null ? null : notAhead(isoTime(b.endedAt), "end");
+    if (ended && ended < started) throw bad("A fast can't end before it starts");
+    if (!ended && f.endedAt && (await ctx.q.query("SELECT 1 FROM fasts WHERE ended_at IS NULL AND id <> $1 LIMIT 1", [f.id])).rows.length) throw bad("Another fast is running");
+    await ctx.q.query("UPDATE fasts SET started_at = $2, ended_at = $3, target_h = $4, plan = $5 WHERE id = $1", [f.id, started, ended, target, plan]);
+    ctx.changed("fast");
+    return one(ctx.q, f.id);
+  });
+  r.del("/fasts/:id", async (ctx, p) => {
+    if (!(await ctx.q.query("DELETE FROM fasts WHERE id = $1 RETURNING id", [id(p.id)])).rows.length) throw notFound("Fast not found");
+    ctx.changed("fast");
+    return { ok: true };
+  });
+}

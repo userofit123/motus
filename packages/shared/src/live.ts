@@ -8,6 +8,8 @@ export const TOPICS = {
   note: ["notes", "workouts", "routines", "exercises"],
   reminder: ["reminders", "routines", "workouts", "home", "exercises"],
   goal: ["goals", "home"],
+  // a fast is nutrition, not training: it touches its own screens and the goals that count fasts, never activities or stats
+  fast: ["fasts", "goals"],
   // "health": the Health Connect import log lists steps, sleep, weight and activities, so their changes refresh it;
   // "nightscores": a day's sleep hours typed in the daily log are its night's time asleep, which its sleep score reads
   activity: ["activities", "stats", "goals", "home", "calendar", "health", "nightscores"],

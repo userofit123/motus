@@ -32,6 +32,9 @@ export const GOAL_METRICS: GoalMetric[] = [
   { scope: "activity", metric: "steps_avg", name: "Average daily steps", unit: "steps", periodic: true },
   // the daily log's sleep (typed, or from a band): an average over the nights that have one, as steps_avg over days
   { scope: "general", metric: "sleep_h", name: "Average sleep", unit: "h", periodic: true, comparator: ">=" },
+  // fasting (feature "fasting"): fasts that reached their length, and the hours of every finished fast (M-301)
+  { scope: "fasting", metric: "fasts", name: "Fasts that reach their length", unit: "fasts", periodic: true },
+  { scope: "fasting", metric: "fasting_h", name: "Hours fasted", unit: "h", periodic: true },
   // which way a body goal heads is chosen per goal (suggested by bodyGoalDirection), so neither sets a comparator
   { scope: "body", metric: "body_weight", name: "Body weight", unit: "kg", periodic: false },
   { scope: "body", metric: "body_metric", name: "Measurement", unit: "cm", periodic: false },
@@ -106,6 +109,8 @@ export function goalAutoTitle(g: TitleGoal, o: GoalTitleOpts = {}): string {
     case "steps_avg": return g.period === "day" ? `${num(t, 0)} steps${per}` : `Average ${num(t, 0)} steps a day`;
     // sleep in hours and minutes, as everywhere: "Sleep 8h a night", "Average 7h 30m of sleep a night"
     case "sleep_h": { const h = duration(Math.round(t * 60) * 60, true); return g.period === "day" ? `Sleep ${h}${perPeriod(g, fd).replace(" a day", " a night")}` : `Average ${h} of sleep a night`; }
+    case "fasts": return `Fast ${times(t)}${per}`;
+    case "fasting_h": return `Fast ${num(t, 1)} h${per}`;
     case "body_weight": case "body_metric": {
       const kind = g.metric === "body_weight" ? "weight" : g.scopeId ?? "";
       const m = bodyMeasure(kind), u = m?.unit ?? "cm";

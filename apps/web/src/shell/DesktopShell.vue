@@ -5,7 +5,7 @@ import { useRoute, useRouter } from "vue-router";
 import { NAV, section } from "./nav";
 import { appearanceOpen, startOpen } from "../core/ui";
 import { session, signOut } from "../core/session";
-import { useMe } from "../api/queries";
+import { useMe, useSettings } from "../api/queries";
 import Icon from "../components/Icon.vue";
 import Logo from "./Logo.vue";
 import MiniBar from "./MiniBar.vue";
@@ -23,6 +23,7 @@ useAutoUpdate();
 const route = useRoute(), router = useRouter();
 const cur = computed(() => section(route.name as string));
 const me = useMe();
+const settings_ = useSettings();
 const initial = computed(() => (me.data.value?.user.displayName || session.user?.username || "?").slice(0, 1).toUpperCase());
 // Settings sits at the very bottom of the rail, under Appearance and the account, not among the pages
 const settings = NAV.find((p) => p.name === "settings")!, top = NAV.filter((p) => p !== settings);
@@ -58,6 +59,8 @@ const acctMenu = computed(() => [
   // Body has no place in the rail's main pages, so it is reached from here (on the phone, from More)
   { label: "Body", icon: "scale", run: () => router.push("/body") },
   { label: "About you", icon: "user", run: () => router.push("/body?tab=details") },
+  // Fasting (optional) has no place in the rail either
+  ...(settings_.value.features.fasting ? [{ label: "Fasting", icon: "clock", run: () => router.push("/fasting") }] : []),
   { label: "Sign out", icon: "logout", sep: true, run: async () => { await signOut(); } },
 ]);
 const active = useActive();

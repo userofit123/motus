@@ -70,6 +70,7 @@ beforeAll(async () => {
   await c("POST", "/reminders", { targetType: "exercise", targetId: squat, body: "Go deeper", scopeRoutineId: routine });
   await c("POST", "/goals", { title: "Squat more", scope: "exercise", scopeId: squat, metric: "max_weight", target: 100, period: "once" });
   await c("POST", "/body", { kind: "waist", value: 82, measuredAt: "2026-10-01T07:00:00Z" });
+  await c("PUT", `/fasts/${(await c("POST", "/fasts", { plan: "16:8", startedAt: "2026-10-01T20:00:00Z" })).id}`, { endedAt: "2026-10-02T12:30:00Z" });
   await c("PUT", "/settings", { units: { system: "imperial", weight: "lb", distance: "mi", length: "in" } });
   // the band: days (steps from the phone alone: not worn), a night, heart rate through a day, a weight, a session
   await c("POST", "/health/import", {

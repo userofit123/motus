@@ -1,0 +1,59 @@
+# M-301 Fasting tracker: plan
+
+Owner's ask (2026-12-12): a full fasting tracker, not an activity. Goal options; preset windows (16:8, "4x4" and the
+other common ones) plus custom; science-based information like the rest of the app; heart tracking through the fast;
+a "Fasted" row in the day's timeline graph; a page per fast with its statistics; home screen widgets (tracking, goals,
+start and stop); "Start fasting" in the quick (+) menu.
+
+Rules that hold for every slice: optional feature "fasting" (Settings > Features, Body & activity), off until switched
+on and absent everywhere while off (PLAN.md §10.0). A fast is nutrition, never training: it never counts as a workout,
+an activity, active minutes, training load or an activity/health score. Every write calls `ctx.changed("fast")`
+(topics `fasts`, `goals`; later slices add `home`, `calendar`, `stats` as they show fasts there).
+
+Interpretation of "4x4": no common fasting window is called 4:4 (4 h without food is an ordinary gap between meals).
+Taken as 20:4 (fast 20 h, eat within 4 h, the "Warrior" window); asked in the note to the owner.
+
+## Slice 1: data, feature, presets, timer, goals (built in round 1)
+- Table `fasts` (migration 056): id, user_id, started_at, ended_at (null while running), target_h (1-72), plan.
+  RLS policy `own`, sync trigger, in `SYNCED` (sync/tables.ts) and in backups (data.ts, BACKUP_SCHEMA 56).
+- Presets in `packages/shared/src/fasting.ts`: 12:12, 14:10, 16:8, 18:6, 20:4 (Warrior), OMAD (23 h), 36 h, Custom
+  (1-72 h). Longer fasts are left out on purpose: beyond 72 h needs medical supervision.
+- Engine `modules/fasts.ts`: GET /fasts, POST /fasts (start; one at a time; may start earlier, never in the future),
+  PUT /fasts/:id (end, fix times, change window), DELETE /fasts/:id.
+- Goals: new goal kind "Fasting" (scope `fasting`, shown only with the feature on): "Fasts that reach their length"
+  and "Hours fasted", per day/week/month, counted by the day a fast ended. Goal detail lists the fasts.
+- Page `/fasting`: running fast as a big ring with the time so far, start and end times, one primary button (End
+  fast; early end asks first), Cancel in the ⋮ menu. Idle: window tiles, custom hours, Started Now/Earlier, Start
+  fast. Stat tiles (this week, hours this week, longest) and the past fasts with a ring each (full + check = reached).
+  Reached from More > Pages on the phone and the account menu on the computer (like Body) until slices 6-7 add more.
+
+## Slice 2: Learn content (science-based, with sources)
+Lessons in `components/learn/lessons.ts` through the existing LearnButton/LearnSheet/SourceRow: what fasting does
+(glycogen, the switch to fat use around 12-16 h, ketones), what the evidence says (time-restricted eating trials,
+e.g. Lowe 2020 JAMA IM, Liu 2022 NEJM: weight loss similar to calorie restriction; de Cabo & Mattson 2019 NEJM
+review), why each window exists, who should not fast (pregnancy, diabetes on medication, eating disorders, under 18),
+and training while fasted. A Learn button on the Fasting page and in the window picker.
+
+## Slice 3: heart rate and health data on the fast's page
+Read the band's existing data for the fast's span: `hr_days.hr` series (5-min points) cut to started_at..ended_at,
+resting HR and HRV from the daily logs / health imports for the nights inside the fast, sleep nights inside it.
+Reuse `SessionHeart.vue` / `HeartRate.vue` and the LineChart; nothing new is stored.
+
+## Slice 4: per-fast page `/fasting/:id`
+Header with the window and dates; stat tiles (length, target, % reached, eating window that followed); the heart
+section from slice 3; edit times, change window, delete in ⋮; past fasts on `/fasting` open it. Goal detail rows
+open it too.
+
+## Slice 5: "Fasted" row in the day timeline
+`components/stats/dayTimeline.ts`: a row like the sleep row, bars for the parts of fasts that fall on that day
+(a fast over midnight shows on both days). Only with the feature on. Adds `calendar`/`stats` topics to `fast`.
+
+## Slice 6: quick menu
+`shell/StartSheet.vue` (+ sheet) and MorePage's Log list: "Start fasting" (last window, one tap) or "End fast" while
+one runs; a running fast's bar like the interval timer's MiniBar.
+
+## Slice 7: home screen widgets
+Android widgets through the Capacitor app (`apps/android`): a running-fast widget (ring, time so far, End), a start
+widget (last window, Start), and a goals widget (this week's fasting goal ring). Plus a Home card in the web app
+(running fast or "Start fast") using the existing Home card pattern. Needs the Android widget bridge the app has
+(check `native/`); if none exists this slice adds it.

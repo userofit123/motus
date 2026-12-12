@@ -55,6 +55,7 @@ import m052 from "./migrations/052_program_counts_from";
 import m053 from "./migrations/053_program_goal";
 import m054 from "./migrations/054_exercise_force_fixes";
 import m055 from "./migrations/055_meditation_type";
+import m056 from "./migrations/056_fasts";
 
 const MIGRATIONS: [string, string][] = [
   ["001_init", m001],
@@ -112,6 +113,7 @@ const MIGRATIONS: [string, string][] = [
   ["053_program_goal", m053],
   ["054_exercise_force_fixes", m054],
   ["055_meditation_type", m055],
+  ["056_fasts", m056],
 ];
 
 /**

@@ -39,10 +39,10 @@ const ordered = computed(() => orderGoals(goals.data.value ?? [], settings.value
 const list = computed(() => ordered.value.filter((g) => g.status === filter.value && (!scopeFilter.value || g.scope === scopeFilter.value)));
 const counts = computed(() => ({ active: 0, achieved: 0, archived: 0, ...Object.fromEntries(["active", "achieved", "archived"].map((s) => [s, (goals.data.value ?? []).filter((g) => g.status === s).length])) }));
 // activity first: "sessions a week" (the weekly target) is the goal most people start with
-const SCOPES: [string, string, string][] = [["activity", "Training sessions", "walk"], ["general", "All training", "target"], ["routine", "Routine", "routines"], ["exercise", "Exercise", "dumbbell"], ["muscle", "Muscle group", "activity"], ["body", "Body", "scale"]];
+const SCOPES: [string, string, string][] = [["activity", "Training sessions", "walk"], ["general", "All training", "target"], ["routine", "Routine", "routines"], ["exercise", "Exercise", "dumbbell"], ["muscle", "Muscle group", "activity"], ["body", "Body", "scale"], ["fasting", "Fasting", "clock"]];
 // in the new-goal form each kind is a tile saying what it can measure, so the choice explains itself
 const SCOPE_HINT: Record<string, string> = { general: "Total minutes or weight lifted", routine: "Times done, time, volume", exercise: "Heaviest, one-rep max, reps",
-  muscle: "Working sets, sessions", activity: "How often, how far, steps", body: "Weight and measurements" };
+  muscle: "Working sets, sessions", activity: "How often, how far, steps", body: "Weight and measurements", fasting: "Fasts done, hours fasted" };
 // under the tiles, once one is picked: what that kind of goal counts
 const SCOPE_HELP: Record<string, string> = {
   activity: "How often you train, or how far and how long you go. Count gym workouts, walks, runs, rides… all together or only the ones you pick, e.g. 3 sessions a week, or 30 km of walking and running a month.",
@@ -51,8 +51,10 @@ const SCOPE_HELP: Record<string, string> = {
   exercise: "One exercise: a heavier lift, a higher one-rep max, more reps, or doing it more often.",
   muscle: "One muscle group: how many working sets it gets, or how many sessions train it.",
   body: "A body weight or a measurement to reach.",
+  fasting: "Your fasts: how many reach their length, or how many hours you fast, e.g. 5 fasts a week or 80 hours a week. Fasts never count as training.",
 };
-const SCOPE_TILES = SCOPES.map(([value, label, icon]) => ({ value, label, icon, hint: SCOPE_HINT[value] }));
+// Fasting goals only while the Fasting feature is on
+const SCOPE_TILES = computed(() => SCOPES.filter(([k]) => k !== "fasting" || settings.value.features.fasting).map(([value, label, icon]) => ({ value, label, icon, hint: SCOPE_HINT[value] })));
 const GROUP_OPTS = GROUPS.map((g) => ({ value: g.id, label: g.name, hint: g.muscles.length > 1 ? g.muscles.map(muscleName).join(", ") : undefined }));
 // several can be ticked (walks, runs and hikes together); sessions can count gym workouts too ("workout"), and with nothing
 // ticked, everything; the other measures are activities only

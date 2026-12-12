@@ -2,7 +2,7 @@
 // Progress is worked out from the data each time, so editing a past workout moves the goal too.
 // Weeks, months and days follow the app's calendar (tz = its getTimezoneOffset(), as for /home and /achievements), not
 // the process's: the server runs in UTC and the copy on a device in the person's zone, and both must agree.
-import { e1rm, GROUPS, LIFTED_SQL, MUSCLE_SETS_SQL, bodyMeasure, bodyUnit, bodyGoalDirection, goalDaysOf, orderGoals, goalAutoTitle, goalTypes, typesName, GOAL_METRICS, MIN_NIGHT_H, duration, type Goal, type GoalProgress, type Settings } from "@motus/shared";
+import { e1rm, GROUPS, LIFTED_SQL, MUSCLE_SETS_SQL, bodyMeasure, bodyUnit, bodyGoalDirection, goalDaysOf, orderGoals, goalAutoTitle, goalTypes, typesName, GOAL_METRICS, MIN_NIGHT_H, fastPlanName, duration, type Goal, type GoalProgress, type Settings } from "@motus/shared";
 import type { Router, Ctx } from "../router";
 import type { Sql } from "../db";
 import { camel, id, str, numOrNull, oneOf, dateStr, startOfDay, tzOf, visible } from "../util";
@@ -104,6 +104,9 @@ async function valueFor(q: Sql, g: Goal, w: Window, s: Settings, now: Date, tzMi
     // sleep is filed under the day woken up on; days without it don't count, as for steps, nor do naps and partial
     // records (under MIN_NIGHT_H), as everywhere sleep is averaged
     case "sleep_h": return one(`SELECT coalesce(avg(value), 0) v FROM daily_logs WHERE kind = 'sleep_h' AND value >= $3 AND date >= $1::date AND date < $2::date`, [w.fromDay, w.toDay, MIN_NIGHT_H]);
+    // finished fasts, by the day they ended (a fast over midnight counts on the day it was done)
+    case "fasts": return one(`SELECT count(*) v FROM fasts WHERE ended_at >= $1 AND ended_at < $2 AND ended_at - started_at >= target_h * interval '1 hour'`, P);
+    case "fasting_h": return one(`SELECT coalesce(sum(extract(epoch FROM ended_at - started_at)), 0) / 3600 v FROM fasts WHERE ended_at >= $1 AND ended_at < $2`, P);
     case "body_weight": return one(`SELECT value v FROM body_metrics WHERE kind='weight' ORDER BY measured_at DESC LIMIT 1`, []);
     case "body_metric": return one(`SELECT value v FROM body_metrics WHERE kind=$1 ORDER BY measured_at DESC LIMIT 1`, [g.scopeId]);
   }
@@ -219,6 +222,10 @@ async function goalLog(q: Sql, g: Goal, w: Window, tzMin: number): Promise<{ kin
     case "steps_avg": return (await stepsByDay(q, w.fromDay, w.toDay, tzMin)).map((r) => ({ kind: "day", name: "Steps", at: r.date, value: r.value }));
     case "sleep_h": return (await q.query(`SELECT to_char(date, 'YYYY-MM-DD') AS date, value FROM daily_logs WHERE kind = 'sleep_h' AND value >= $3 AND date >= $1::date AND date < $2::date ORDER BY date DESC`,
       [w.fromDay, w.toDay, MIN_NIGHT_H])).rows.map((r: any) => ({ kind: "day", name: "Sleep", at: r.date, value: Number(r.value) }));
+    // "fasts" lists only the fasts it counts, as its number says; hours fasted lists every finished one
+    case "fasts": case "fasting_h": return (await q.query(`SELECT id, plan, target_h, ended_at, extract(epoch FROM ended_at - started_at) AS dur FROM fasts WHERE ended_at >= $1 AND ended_at < $2
+        ${g.metric === "fasts" ? "AND ended_at - started_at >= target_h * interval '1 hour'" : ""} ORDER BY ended_at DESC LIMIT 60`, P))
+      .rows.map((r: any) => ({ kind: "fast", id: r.id, name: `${fastPlanName(r.plan, Number(r.target_h))} fast`, at: r.ended_at, durationS: Math.round(Number(r.dur)) }));
     case "body_weight": case "body_metric": return (await q.query("SELECT id, measured_at, value FROM body_metrics WHERE kind = $1 ORDER BY measured_at DESC LIMIT 30", [bodyKind(g)]))
       .rows.map((r: any) => ({ kind: "body", id: r.id, name: "", at: r.measured_at, value: Number(r.value) }));
   }
@@ -312,8 +319,8 @@ async function goalFields(ctx: Ctx, b: Record<string, unknown>, prev?: Goal) {
   const target = has("target") ? numOrNull(b.target, 0, 1e9) : Number(prev!.target);
   if (target == null || target <= 0) throw bad("Set a target");
   const raw = has("scopeId") ? b.scopeId : prev!.scopeId;
-  // general goals (sleep among them) and daily steps point at nothing: a reference left from the kind it was before is dropped, not kept hidden
-  let scopeId = raw && m.metric !== "body_weight" && m.scope !== "general" && m.metric !== "steps_avg" ? str(raw, m.scope === "activity" ? 2000 : 80) : null;
+  // general goals (sleep among them), fasting goals and daily steps point at nothing: a reference left from the kind it was before is dropped, not kept hidden
+  let scopeId = raw && m.metric !== "body_weight" && m.scope !== "general" && m.scope !== "fasting" && m.metric !== "steps_avg" ? str(raw, m.scope === "activity" ? 2000 : 80) : null;
   // several activity types are kept once each, joined by commas (goalTypes)
   if (m.scope === "activity" && scopeId) scopeId = [...new Set(scopeId.split(",").map((t) => t.trim()).filter(Boolean))].join(",") || null;
   if (["routine", "exercise", "muscle"].includes(m.scope) && !scopeId) throw bad(`Pick the ${m.scope === "muscle" ? "muscle group" : m.scope}`);

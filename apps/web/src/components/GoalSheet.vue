@@ -34,7 +34,7 @@ const periodic = computed(() => !!g.value && g.value.period !== "once");
 // values come in kg, km and cm; shown in your units
 const show = (v: number) => { const u = g.value?.progress?.unit; return u === "kg" ? fmt.value.w(v) : u === "km" ? fmt.value.num(fromM(v * 1000, fmt.value.du), 1) : u === "cm" ? fmt.value.len(v) : fmt.value.num(v, 1); };
 const wlabel = (day: string) => fmt.value.date(day, g.value?.period === "month" ? { month: "short" } : { day: "numeric", month: "short" });
-const icon = (x: any) => (x.kind === "workout" ? "dumbbell" : x.kind === "body" ? "scale" : x.kind === "day" ? "steps" : (types.data.value ?? []).find((t: any) => t.slug === x.type)?.icon ?? "activity");
+const icon = (x: any) => (x.kind === "workout" ? "dumbbell" : x.kind === "fast" ? "clock" : x.kind === "body" ? "scale" : x.kind === "day" ? "steps" : (types.data.value ?? []).find((t: any) => t.slug === x.type)?.icon ?? "activity");
 // a value in the goal's unit as the list and bars show it: sleep in hours and minutes ("7h 30m"), as everywhere
 const showU = (v: number) => (g.value?.progress?.unit === "h" ? fmt.value.dur(Math.round(v * 60) * 60, true) : show(v));
 const right = (x: any) => {
@@ -43,7 +43,7 @@ const right = (x: any) => {
   if (x.value != null) return show(x.value) + (g.value?.progress?.unit === "kg" ? ` ${fmt.value.wu}` : "");
   return [x.durationS ? fmt.value.dur(x.durationS, true) : "", figures.dist(x) ? `${fmt.value.num(fmt.value.distNum(figures.dist(x)!), 1)} ${fmt.value.du}` : ""].filter(Boolean).join(" · ");
 };
-const open = (x: any) => { if (x.kind === "workout" && x.id) router.push(`/workouts/${x.id}`); else if (x.kind === "activity") router.push(`/activities/${x.id}`); else if (x.kind === "body") router.push("/body"); else return; emit("close"); };
+const open = (x: any) => { if (x.kind === "workout" && x.id) router.push(`/workouts/${x.id}`); else if (x.kind === "activity") router.push(`/activities/${x.id}`); else if (x.kind === "body") router.push("/body"); else if (x.kind === "fast") router.push("/fasting"); else return; emit("close"); };
 const menu = computed(() => !g.value ? [] : [
   { label: "Edit", icon: "edit", run: () => emit("edit", g.value!) },
   { label: g.value.status === "archived" ? "Make active again" : "Archive", icon: "archive", run: () => emit("status", g.value!, g.value!.status === "archived" ? "active" : "archived") },

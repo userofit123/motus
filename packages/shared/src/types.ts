@@ -339,7 +339,7 @@ export interface Reminder {
   targetName?: string | null;
 }
 
-export type GoalScope = "general" | "routine" | "exercise" | "muscle" | "activity" | "body";
+export type GoalScope = "general" | "routine" | "exercise" | "muscle" | "activity" | "body" | "fasting";
 export interface Goal {
   id: string;
   /** what to show: the name you gave the goal, else its automatic title (summary) */

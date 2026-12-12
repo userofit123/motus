@@ -1,7 +1,7 @@
 // Every screen's data, filed under a topic (the first part of the key) so live updates know what to reload.
 import { computed, type Ref, unref, watch, type MaybeRef } from "vue";
 import { useQuery, useMutation, useInfiniteQuery, keepPreviousData, type QueryClient } from "@tanstack/vue-query";
-import { withDefaults, type Settings, type Exercise, type RoutineSummary, type Goal, type Me, type Program, type GoalMetric, type Score, type HomeData, type ActivityType, type ActivityFigures, activityDistance, activityClimb, TOPICS } from "@motus/shared";
+import { withDefaults, type Settings, type Exercise, type RoutineSummary, type Goal, type Me, type Program, type GoalMetric, type Score, type HomeData, type ActivityType, type ActivityFigures, type Fast, activityDistance, activityClimb, TOPICS } from "@motus/shared";
 import { api, httpTransport } from "./client";
 import { sync } from "./replica";
 import { endedHere } from "./outbox";
@@ -71,6 +71,8 @@ export function useActivityFigures() {
     climb: (a: ActivityFigures & { type?: string | null }) => activityClimb(a, typeOf(a.type)),
   };
 }
+// fasting (feature "fasting"): the running fast first, then the finished ones, newest first
+export const useFasts = () => useQuery({ queryKey: ["fasts"], queryFn: () => api.get<Fast[]>("/fasts") });
 export const useBody = (kind?: string) => useQuery({ queryKey: ["body", kind ?? "all"], queryFn: () => api.get("/body", { kind }) });
 export const useSchedules = () => useQuery({ queryKey: ["schedules"], queryFn: () => api.get("/schedules") });
 export const useTemplates = () => useQuery({ queryKey: ["static", "templates"], queryFn: () => api.get("/templates"), staleTime: Infinity });

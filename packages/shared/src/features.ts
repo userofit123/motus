@@ -32,6 +32,7 @@ export const FEATURES: FeatureDef[] = [
   { id: "photos", group: "Body & activity", name: "Progress photos", desc: "Private photos, compared side by side.", on: false },
   { id: "steps", group: "Body & activity", name: "Steps", desc: "Daily steps and a step goal.", on: true },
   { id: "dailyLog", group: "Body & activity", name: "Daily log", desc: "Steps, sleep, water and mood you type in.", on: true },
+  { id: "fasting", group: "Body & activity", name: "Fasting", desc: "Time your fasts against a window such as 16:8, with goals for how often and how long. Fasts are never counted as training.", on: false },
   // Insights
   { id: "achievements", group: "Insights", name: "Achievements", desc: "Milestones like 100 workouts or 100 km walked.", on: true },
   { id: "reports", group: "Insights", name: "Monthly report and year in review", desc: "A summary page for each month and year.", on: true },
