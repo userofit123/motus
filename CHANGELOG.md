@@ -2,6 +2,25 @@
 
 The top entry's version is the one the release workflow publishes. Add a new `## [x.y.z]` section to release.
 
+## [0.1.50] - 2026-12-12
+
+- Fasting is new. Start a fast from the + sheet, from More's Log list or from the Home card; a bar at the bottom of other screens shows the running fast and when it ends. Only one fast runs at a time, and you can edit a fast's times afterwards.
+- Pick your fasting window from the common science-backed ones, or set a schedule: fasts start and end by themselves, with reminders and an eating countdown. A fast you skip stays skipped, and a fast logged on one device appears once on all of them.
+- The Fasting page shows the live ring, your last 7 days, your streak, 4-week trends and your weight since your first fast. After each fast, "How did you feel?" asks for hunger and energy; Skip is remembered on every device.
+- Each fast has its own page with its numbers, heart rate and the nights slept during it. A short lesson explains what the research says.
+- Settings has a Fasting section in the Training group: your window, the schedule, reminders, goals and the on/off switch.
+- Stats has a Fasting tab: fasts, hours, longest fast, how many reached their length, best run, hunger and energy, with charts per week and per fast. All time counts every fast.
+- Fasting goals count on Home. The day timeline shows a Fasted row for the part of each fast on that day.
+- Android: three new home screen widgets for a running fast, starting a fast and the weekly fasting goal.
+- Meditation is a new activity type for new and existing accounts. It stays out of active minutes and training time, and its page shows heart rate range, HRV and breathing.
+- Activity goals can count several activities at once, and steps goals no longer show a choice that did nothing.
+- Next time shows every set of an exercise, marks sets you didn't do, and explains why the weight stays the same when every set reached the top of the range.
+- The routine check says standing and lying leg curls work the hamstrings, and Standing Leg Curl (Leaning Forward) is added. Routine set counts agree everywhere and warm-up sets show on their own.
+- The rest-time save offer no longer mistakes the automatic 30 s after a missed set for your change.
+- A workout note with only a difficulty picked now saves and shows under the exercise.
+- Back button labels show in full when there is room. "Days you trained" fits a phone screen, and the settings pickers show their full value.
+- Updating runs three small database changes for fasting automatically when the server starts. Take a backup first if you like.
+
 ## [0.1.49] - 2026-11-22
 
 - On a program, tapping a day's routine opens that routine, and Back returns to the program. A done day's workout is now under "Open the workout" in that day's ⋮ menu.
