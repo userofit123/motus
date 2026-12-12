@@ -54,3 +54,9 @@ export function useFastBar() {
   const show = computed(() => !!running.value && route.name !== "fasting" && !(route.name === "fast" && route.params.id === running.value.id));
   return { running, show };
 }
+
+/** "14:05" for a moment today, "Tue 14:05" for another day (today being `now`) */
+export const fastWhen = (fmt: ReturnType<typeof useFmt>["value"], ms: number, now = Date.now()) => {
+  const d = new Date(ms), t = fmt.time(d.toISOString());
+  return d.toDateString() === new Date(now).toDateString() ? t : `${fmt.date(d, { weekday: "short" })} ${t}`;
+};

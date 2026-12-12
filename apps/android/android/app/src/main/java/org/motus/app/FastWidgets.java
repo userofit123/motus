@@ -20,6 +20,7 @@ import androidx.core.content.ContextCompat;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.util.UUID;
 import org.json.JSONObject;
 
 /**
@@ -29,11 +30,20 @@ import org.json.JSONObject;
  * local and server accounts work the same. Start and End open the app, which does it the way the + sheet does (an early
  * end asks first). The time so far counts on its own (a Chronometer); the ring is drawn again every 30 minutes.
  */
-final class FastWidgets {
+public final class FastWidgets {
     static final String ACTION = "org.motus.app.WIDGET", EXTRA = "widget";
     private static final String PREFS = "motus_widgets", KEY = "state";
 
     private FastWidgets() {}
+
+    /** A secret kept in the app's private storage and put in the widgets' intents, so another app can't start or end a fast
+     *  through the exported MainActivity with the same action */
+    static String nonce(Context ctx) {
+        android.content.SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String n = p.getString("nonce", null);
+        if (n == null) { n = UUID.randomUUID().toString(); p.edit().putString("nonce", n).commit(); }
+        return n;
+    }
 
     static void save(Context ctx, String state) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, state).apply();
@@ -140,7 +150,7 @@ final class FastWidgets {
 
     /** opens the app with the widget's action (each action its own request code, so their extras don't replace each other) */
     private static PendingIntent open(Context ctx, String action, int code) {
-        Intent it = new Intent(ctx, MainActivity.class).setAction(ACTION).putExtra(EXTRA, action)
+        Intent it = new Intent(ctx, MainActivity.class).setAction(ACTION).putExtra(EXTRA, action).putExtra("n", nonce(ctx))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         return PendingIntent.getActivity(ctx, code, it, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }

@@ -4,7 +4,7 @@
 // themselves, so they work the same for local and server accounts, offline too. Start and End on a widget open the app,
 // which does it here through the same actions as the + sheet (an early end asks first).
 // Without the feature, or before the account has loaded, the widgets say to open Motus.
-import { computed, watch } from "vue";
+import { computed, onScopeDispose, watch } from "vue";
 import { fastPlanName, fastSeconds, type Goal } from "@motus/shared";
 import { useGoals } from "../api/queries";
 import { useFastActions } from "../core/fasting";
@@ -37,7 +37,12 @@ export function useFastWidgets(ready: () => boolean) {
         value: `${goalValue(g, g.progress.current, fmt.value)} ${goalUnit(g, g.progress.current, fmt.value)}`.trim(), target: goalTarget(g, fmt.value) } : null,
     };
   });
-  watch(state, (s) => { if (s) plugin.set({ state: JSON.stringify(s) }).catch(() => {}); }, { immediate: true, deep: true });
+  // after a sign-out (no state any more) the widgets are cleared, so they don't keep the old account's data
+  let sent = false;
+  watch(state, (s) => {
+    if (s) { sent = true; plugin.set({ state: JSON.stringify(s) }).catch(() => {}); }
+    else if (sent) { sent = false; plugin.set({ state: "null" }).catch(() => {}); }
+  }, { immediate: true, deep: true });
 
   // a widget's Start or End: kept by the plugin until taken, so a tap that opened the app is run once the account is in
   // (a tap elsewhere on a widget opens Fasting, or Goals from the goal widget)
@@ -49,7 +54,8 @@ export function useFastWidgets(ready: () => boolean) {
   };
   let pending: string | undefined;
   const run = () => { if (pending && ready() && fa.loaded.value) { const a = pending; pending = undefined; act(a); } };
-  plugin.addListener("action", (e: { action?: string }) => { pending = e?.action; run(); });
+  const h = plugin.addListener("action", (e: { action?: string }) => { pending = e?.action; run(); });
+  onScopeDispose(() => { Promise.resolve(h).then((x: any) => x?.remove?.()).catch(() => {}); });
   // the tap that opened the app may come before the account and its fasts have loaded: it runs once they have
   watch([ready, () => fa.loaded.value], run);
 }

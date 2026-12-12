@@ -79,3 +79,4 @@ Start, End while running) and Goal (3x1: the first active weekly fasting goal as
 and every 30 minutes. Limits: a fast started on another device shows once Motus has opened on this phone; Start and End
 open the app rather than acting in the background. Next: build in CI (`assembleDebug`), place each widget on a phone,
 light and dark, idle and running, and check Start/End from a closed app.
+Widget colours are fixed to the default theme (they don't follow the chosen accent): a possible follow-up.

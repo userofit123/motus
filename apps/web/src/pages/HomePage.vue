@@ -40,7 +40,7 @@ import CalendarDay, { calendarDays } from "../components/CalendarDay.vue";
 import SuggestionRow from "../components/home/SuggestionRow.vue";
 import StageBar from "../components/stats/StageBar.vue";
 import { adviceWord, useDevice } from "../native/health";
-import { useFastActions } from "../core/fasting";
+import { fastWhen as fastWhenAt, useFastActions } from "../core/fasting";
 
 const router = useRouter();
 const home = useHome();
@@ -106,7 +106,6 @@ onBeforeUnmount(() => clearInterval(fastTick));
 const fastSoFar = computed(() => (fa.running.value ? fastSeconds(fa.running.value, fastNow.value) : 0));
 const fastWindow = computed(() => { const f = fa.running.value ?? fa.last.value; return f ? fastPlanName(f.plan, f.targetH) : fastPlanName(DEFAULT_FAST_PLAN, 16); });
 // "14:05" today, "Tue 14:05" on another day (as the Fasting page)
-const fastWhen = (ms: number) => { const d = new Date(ms); return d.toDateString() === new Date(fastNow.value).toDateString() ? fmt.value.time(d.toISOString()) : `${fmt.value.date(d, { weekday: "short" })} ${fmt.value.time(d.toISOString())}`; };
 
 // ---- data the blocks read (all from /home, except goals and achievements, which have their own queries)
 const tw = computed(() => h.value?.thisWeek ?? { workouts: 0, timeS: 0, volumeKg: 0, walkM: 0 });
@@ -706,10 +705,6 @@ await loaded(home, ach, avail, hDay, ready, nightsQ, dailyQ, todayCal);
           </div>
         </div>
 
-        <!-- the newest night: time asleep with the share of the time tracked asleep as its ring (NightRing, as Stats → Sleep's night), then its stages; it
-             opens that night there. The ring is the size of the score blocks' and, like theirs, holds no number; the line under it
-             gives its percent, so it doesn't read as a score (M-264), even for a nap, whose
-             reason for being left out follows as on Stats → Sleep's night -->
         <!-- fasting: the running fast's ring and time so far with End, or the last window with Start; opens the Fasting page -->
         <div v-else-if="id === 'fasting'" class="card hb sz-m click has-cover" :data-solo="solo.has(id) || undefined">
           <button class="cover" aria-label="Open Fasting" @click="go(fa.running.value ? `/fasting/${fa.running.value.id}` : '/fasting')" />
@@ -717,15 +712,19 @@ await loaded(home, ach, avail, hDay, ready, nightsQ, dailyQ, todayCal);
           <div v-if="fa.running.value" class="row">
             <Ring :pct="fastSoFar / (fa.running.value.targetH * 3600)" :size="40" :done="fastReached(fa.running.value, fastNow)" />
             <div class="grow" style="min-width:0"><div class="big">{{ fmt.dur(fastSoFar, true) }}<small>of {{ fa.running.value.targetH }} h</small></div>
-              <div class="tiny ellipsis">{{ fastReached(fa.running.value, fastNow) ? "Length reached" : `Ends ${fastWhen(new Date(fa.running.value.startedAt).getTime() + fa.running.value.targetH * 3600000)}` }}</div></div>
+              <div class="tiny ellipsis">{{ fastReached(fa.running.value, fastNow) ? "Length reached" : `Ends ${fastWhenAt(fmt, new Date(fa.running.value.startedAt).getTime() + fa.running.value.targetH * 3600000, fastNow)}` }}</div></div>
             <button class="btn s o keep over" :disabled="fa.busy.value" @click="fa.end()">End</button></div>
           <div v-else class="row">
             <Ring :pct="fa.last.value ? fastSeconds(fa.last.value) / (fa.last.value.targetH * 3600) : 0" :size="40" :done="!!fa.last.value && fastReached(fa.last.value)" />
             <div class="grow" style="min-width:0"><div class="big">{{ fa.last.value ? fmt.dur(fastSeconds(fa.last.value), true) : "-" }}<small>{{ fa.last.value ? "last fast" : "no fasts yet" }}</small></div>
-              <div class="tiny ellipsis">{{ fa.last.value?.endedAt ? `Ended ${fastWhen(new Date(fa.last.value.endedAt).getTime())}` : "Time a fast against a window" }}</div></div>
+              <div class="tiny ellipsis">{{ fa.last.value?.endedAt ? `Ended ${fastWhenAt(fmt, new Date(fa.last.value.endedAt).getTime(), fastNow)}` : "Time a fast against a window" }}</div></div>
             <button class="btn s o keep over" :disabled="fa.busy.value" @click="fa.startLast()">Start</button></div>
         </div>
 
+        <!-- the newest night: time asleep with the share of the time tracked asleep as its ring (NightRing, as Stats → Sleep's night), then its stages; it
+             opens that night there. The ring is the size of the score blocks' and, like theirs, holds no number; the line under it
+             gives its percent, so it doesn't read as a score (M-264), even for a nap, whose
+             reason for being left out follows as on Stats → Sleep's night -->
         <div v-else-if="id === 'sleep' && night" class="card hb sz-m click" :data-solo="solo.has(id) || undefined" v-bind="link(`/stats?tab=sleep&day=${night.date}`)">
           <div class="ch"><span class="bi"><Icon name="moon" :size="15" /></span><span class="t grow">{{ nightName }}</span><span class="tiny">{{ fmt.time(night.startAt) }}-{{ fmt.time(night.endAt) }}</span></div>
           <div class="row"><div class="big grow">{{ mins(asleepMin(night)) }}<small>{{ nightShort ? "short record" : "asleep" }}</small></div><NightRing :night="night" :size="40" /></div>

@@ -22,7 +22,7 @@ import TimePicker from "../components/TimePicker.vue";
 import FastTimesSheet from "../components/FastTimesSheet.vue";
 import LearnButton from "../components/learn/LearnButton.vue";
 import { localYmd } from "../core/format";
-import { FAST_TOPICS, useFastActions } from "../core/fasting";
+import { FAST_TOPICS, fastWhen, useFastActions } from "../core/fasting";
 
 const router = useRouter();
 const s = useSettings(), me = useMe();
@@ -47,7 +47,7 @@ const pct = computed(() => (running.value ? sofar.value / (running.value.targetH
 const reached = computed(() => !!running.value && fastReached(running.value, now.value));
 const endsAt = computed(() => (running.value ? new Date(new Date(running.value.startedAt).getTime() + running.value.targetH * 3600000).toISOString() : ""));
 // "14:05" today, "Tue 14:05" on another day
-const when = (iso: string) => { const d = new Date(iso), t = new Date(); return d.toDateString() === t.toDateString() ? fmt.value.time(iso) : `${fmt.value.date(iso, { weekday: "short" })} ${fmt.value.time(iso)}`; };
+const when = (iso: string) => fastWhen(fmt.value, new Date(iso).getTime());
 // a past fast's times: "1:19 - 18:19", or "from Fri 10:19 - 7:19" when it began on another day than it ended
 const span = (f: Fast) => {
   const a = new Date(f.startedAt), b = new Date(f.endedAt!), t = fmt.value.time;

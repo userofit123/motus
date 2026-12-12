@@ -25,6 +25,8 @@ public class MotusWidgetsPlugin extends Plugin {
 
     private void take(Intent it) {
         if (it == null || !FastWidgets.ACTION.equals(it.getAction())) return;
+        // only the widgets' own intents (they carry the app's secret); another app can't start or end a fast this way
+        if (!FastWidgets.nonce(getContext()).equals(it.getStringExtra("n"))) return;
         String a = it.getStringExtra(FastWidgets.EXTRA);
         // once: coming back to the app, or the screen turning, doesn't run it again
         it.setAction(null);
