@@ -67,19 +67,22 @@ describe("planNext", () => {
     expect(view(two.exercises[0]!.sets)).toEqual([["failure", 35, 6], ["failure", 35, 6]]);
     expect(two.changes[0]).toMatchObject({ direction: "up", mode: "auto", fromKg: 30, toKg: 35 });
     expect(two.holds).toEqual([]);
-    // the screenshot's numbers: 30x8 on both sets and no weight change. With Progression on, that is a routine with a
-    // third working set not done today: its 30 kg x 6 stays as planned (so the Next time sheet lists no row for it),
-    // the reps above 8 stop at 8, and going up waits for all 3 sets. Now the sheet says so
-    const three = planNext([slot({ progression: own, sets: fail(3) })], today(), A);
+    // the screenshot's numbers: 30x8 on both sets and no weight change, with Progression on. The owner did 3 sets, all
+    // ticked: the third reached 6 (its plan), so its next time reads as planned, and going up waits for all 3 at 8
+    const three = planNext([slot({ progression: own, sets: fail(3) })], done([at(30, 10, { kind: "failure" }), at(30, 8, { kind: "failure" }), at(30, 6, { kind: "failure" })]), A);
     expect(view(three.exercises[0]!.sets)).toEqual([["failure", 30, 8], ["failure", 30, 8], ["failure", 30, 6]]);
     expect(three.changes).toEqual([]);
-    expect(three.holds).toEqual([{ routineExerciseId: "re1", reason: "You reached the top of 6-8 on the 2 working sets you did, but the routine has 3. A set you did not do counts as short of the top, so the weight goes up once all 3 reach 8 reps" }]);
+    expect(three.holds).toEqual([{ routineExerciseId: "re1", reason: "2 of your 3 sets reached 8 reps, the top of 6-8. The weight goes up once all 3 do" }]);
+    // a third set not ticked: the same words, as the sheet's table shows which set it was
+    expect(planNext([slot({ progression: own, sets: fail(3) })], today(), A).holds[0]!.reason).toBe("2 of your 3 sets reached 8 reps, the top of 6-8. The weight goes up once all 3 do");
+    // one set at the top of three
+    expect(planNext([slot({ progression: own, sets: fail(3) })], done([at(30, 10, { kind: "failure" }), at(30, 7, { kind: "failure" })]), A).holds[0]!.reason).toBe("1 of your 3 sets reached 8 reps, the top of 6-8. The weight goes up once all 3 do");
     // Progression off gives the same numbers, and says that instead
     const off = planNext([slot({ progression: { ...own, mode: "off" }, sets: fail(2) })], today(), A);
     expect(view(off.exercises[0]!.sets)).toEqual([["failure", 30, 8], ["failure", 30, 8]]);
     expect(off.holds[0]!.reason).toBe("You did 8 or more reps on every set, the top of 6-8. Progression is off for this exercise, so the weight only changes when you edit it");
-    // below the top on a set done: nothing to explain
-    expect(planNext([slot({ progression: own, sets: fail(3) })], done([at(30, 10, { kind: "failure" }), at(30, 7, { kind: "failure" })]), A).holds).toEqual([]);
+    // no set at the top: nothing to explain
+    expect(planNext([slot({ progression: own, sets: fail(3) })], done([at(30, 7, { kind: "failure" }), at(30, 7, { kind: "failure" }), at(30, 6, { kind: "failure" })]), A).holds).toEqual([]);
   });
 
   it("60 kg 6/5/4 at 6-12: nothing changes the first time; the planned reps stay on the missed sets", () => {

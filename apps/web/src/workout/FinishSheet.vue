@@ -5,7 +5,7 @@
 // differed from the routine (listed, each saved only when switched on). Then how it felt, notes, body weight.
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
-import { applyStructure, planNext, progressionDefaultsOf, restDefaultsOf, sideJoins, structureChanges, todaysSets, usesReps, usesWeight, workoutScore, workoutSoFar, type Routine, type StructureChange, type Tracking, type Workout } from "@motus/shared";
+import { applyStructure, planNext, progressionDefaultsOf, restDefaultsOf, sideJoins, structureChanges, pairSets, usesReps, usesWeight, workoutScore, workoutSoFar, type Routine, type StructureChange, type Tracking, type Workout } from "@motus/shared";
 import { useWorkout, endWorkout, finishDraft } from "./useWorkout";
 import { api } from "../api/client";
 import { settle } from "../api/outbox";
@@ -73,8 +73,6 @@ const shaped = computed<Shaped[]>(() => {
   return (applyStructure(r, w.value, d.routineChanges) ?? r.exercises) as Shaped[];
 });
 const plan = computed(() => planNext(shaped.value, w.value, progressionDefaultsOf(W.settings.value), d.accepted));
-const FIELDS = ["kind", "weightKg", "reps", "durationS", "distanceM"] as const;
-const sameSet = (a: RSet | undefined, b: RSet) => !!a && FIELDS.every((k) => (a[k] ?? null) === (b[k] ?? null));
 // a set's numbers as next time starts them: "20 kg × 10", "12 reps", "1:00"; "-" when it has none
 const setText = (x: RSet, t: Tracking) => numbersText(x, t);
 // a set's numbers as text, "-" when it has none: next time's (setText) and what was done today
@@ -128,26 +126,27 @@ const nextTime = computed(() => {
     const swapped = !!was && was.exerciseId !== item.exerciseId;
     const note = !was ? "New in the routine" : swapped ? `Was: ${was.exercise?.name ?? ""}` : undefined;
     const before = (was && !swapped ? was.sets : []) as RSet[];
-    // today's set in each place, the one its numbers came from (the routine before Progression pairs like the one after)
-    const did = e ? todaysSets(item.sets as RSet[], e) : [];
+    // today's set in each place (pairSets), the one its numbers came from when ticked (todaysSets; the routine before
+    // Progression pairs like the one after)
+    const placed = e ? pairSets(item.sets as RSet[], e.sets) : [];
     const aft = after.sets as RSet[], sides = !!W.settings.value.features.unilateral;
     const change = item.id ? plan.value.changes.find((c) => c.routineExerciseId === item.id) : undefined;
     const hold = item.id ? plan.value.holds.find((h) => h.routineExerciseId === item.id)?.reason : undefined;
-    // an exercise whose weight stays for want of sets lists every set the routine has (the unchanged and the not done
-    // ones too), so the set holding it back can be seen
-    const rows = aft.flatMap((x, j): NextSet[] => {
+    // planned: where the routine started each set before; did: today's ticked set in its place; next: where next time
+    // starts it. `same`: planned and next read the same. An exercise with anything to show lists every set it has, the
+    // unchanged ones too, so a set you did never goes missing from the table
+    const rows = aft.map((x, j): NextSet => {
       const b = before[j];
-      if (!hold && sameSet(b, x)) return [];
-      // planned: where the routine started this set before; did: today's ticked set in its place; next: where next time
-      // starts it. A row only when planned and next read differently
-      if (!hold && (b ? setText(b, t) : "-") === setText(x, t)) return [];
       const planned = b ? numbersParts(b, t) : ["-"], next = numbersParts(x, t);
-      const d0 = did[j], done = d0 ? numbersParts(d0, t) : b && e ? ["Not done"] : ["-"];
+      // a set in its place but not ticked isn't saved, so it says so; no set in its place at all: "-"
+      const p0 = placed[j], d0 = p0?.done ? p0 : null, done = d0 ? numbersParts(d0, t) : p0 ? ["Not ticked"] : ["-"];
       // the arrow says what changes in the routine: next time against the plan (today's only when nothing was planned)
       const base = b?.weightKg ?? d0?.weightKg;
       const delta = base != null && x.weightKg != null ? (x.weightKg - base) * (t === "assisted" ? -1 : 1) : 0;
-      return [{ key: j, label: setLabel(aft, j, sides), kind: x.kind, side: sides ? x.side ?? null : null, planned, did: done, next, trend: delta > 0 ? "up" : delta < 0 ? "down" : null }];
+      const same = (b ? setText(b, t) : "-") === setText(x, t);
+      return { key: j, label: setLabel(aft, j, sides), kind: x.kind, side: sides ? x.side ?? null : null, planned, did: done, next, trend: delta > 0 ? "up" : delta < 0 ? "down" : null, same };
     });
+    const fresh = rows.some((r) => !r.same);
     // a run of numbered working sets in a row reading the same folds into one row, "1-6", like the routine's sets in
     // short ("3 × 20 kg"). Warm-ups, drops and to-failure sets have no number to make a range of ("W-W"), and left and
     // right sets keep a row each: "1L-1R" would hide which side the range is
@@ -155,7 +154,7 @@ const nextTime = computed(() => {
     const same = (a: string[], b: string[]) => a.join(" ") === b.join(" ");
     for (const r of rows) {
       const last = sets.at(-1);
-      if (last && last.lastKey === r.key - 1 && r.kind === "normal" && last.kind === "normal" && !r.side && !last.side && same(last.planned, r.planned) && same(last.did, r.did) && same(last.next, r.next) && last.trend === r.trend) {
+      if (last && last.lastKey === r.key - 1 && last.same === r.same && r.kind === "normal" && last.kind === "normal" && !r.side && !last.side && same(last.planned, r.planned) && same(last.did, r.did) && same(last.next, r.next) && last.trend === r.trend) {
         last.lastKey = r.key; last.label = `${last.label.split("-")[0]}-${r.label}`;
       } else sets.push({ ...r, lastKey: r.key });
     }
@@ -171,7 +170,7 @@ const nextTime = computed(() => {
     const unticked = !!e && typedUnticked(e);
     if (e) listed.add(index);
     const id = item.id ?? e?.id ?? `new-${i}`;
-    if (sets.length || change || hold || unticked || note) groups.push({ id, index, name, note, sets, change, hold, unticked, assisted: t === "assisted" });
+    if (fresh || change || hold || unticked || note) groups.push({ id, index, name, note, sets, change, hold, unticked, assisted: t === "assisted" });
     else unchanged.push({ id, name, fixed: !!item.fixed, sets: setsText(after.sets as RSet[], t) });
   });
   // exercises outside the routine lose their unticked sets too
@@ -188,7 +187,7 @@ const nextSummary = computed(() => {
   const assistedIds = new Set(groups.filter((g) => g.assisted).map((g) => g.id));
   const auto = (dir: "up" | "down", assisted: boolean) => ch.filter((c) => c.mode === "auto" && c.direction === dir && assistedIds.has(c.routineExerciseId) === assisted).length;
   const sug = ch.filter((c) => c.mode === "suggest"), on = sug.filter((c) => d.accepted.includes(c.routineExerciseId)).length;
-  const fresh = groups.filter((g) => g.sets.length).length, unticked = groups.filter((g) => g.unticked).length;
+  const fresh = groups.filter((g) => g.sets.some((x) => !x.same)).length, unticked = groups.filter((g) => g.unticked).length;
   if (fresh) lines.push({ icon: "refresh", text: `${n(fresh, "exercise has", "exercises have")} new numbers from this workout, saved on finish` });
   const up = auto("up", false), down = auto("down", false), less = auto("up", true), more = auto("down", true);
   if (up) lines.push({ icon: "arrowUp", text: `${n(up, "weight goes", "weights go")} up next time, saved on finish`, tone: "pos" });

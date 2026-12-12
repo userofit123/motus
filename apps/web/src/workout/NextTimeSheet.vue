@@ -1,26 +1,26 @@
 <script lang="ts">
 import type { NextChange } from "@motus/shared";
-/** one set (or a run of numbered sets in a row reading the same, `label` "1-6") whose numbers change, each value in
+/** one set (or a run of numbered sets in a row reading the same, `label` "1-6") of an exercise listed, each value in
  * parts shown a line each (["47.5 kg", "× 12"], ["-"] when empty): what the routine planned before this workout, what
  * was done today in its place, and where next time starts it. `label` is the set's badge (1, 3L, W, D1), `side` its
  * side when left and right are shown, `trend` next time's weight against the plan's (today's when nothing was planned),
- * `join` whether it opens a left and right round with no rest between with the next row (sideJoins), drawn as a bar */
-export interface NextSet { key: number; lastKey?: number; label: string; kind: string; side: string | null; planned: string[]; did: string[]; next: string[]; trend: "up" | "down" | null; join?: boolean }
+ * `join` whether it opens a left and right round with no rest between with the next row (sideJoins), drawn as a bar,
+ * `same` whether next time reads as planned (listed so every set shows, its Next not bold) */
+export interface NextSet { key: number; lastKey?: number; label: string; kind: string; side: string | null; planned: string[]; did: string[]; next: string[]; trend: "up" | "down" | null; join?: boolean; same: boolean }
 /** a routine exercise whose numbers change next time (or that has a Progression change, or sets left unticked with
  * numbers typed in); `index` is its place in the workout, for "Go to exercise"; `note` says when the slot is new or
- * holds another exercise now ("Was: Bench press"); `hold` why the weight stays though every set done reached the top
- * (NextHold); `assisted`: the weight is help, so up means less of it */
+ * holds another exercise now ("Was: Bench press"); `hold` why the weight stays though sets done reached the top (NextHold); `assisted`: the weight is help, so up means less of it */
 export interface NextGroup { id: string; index: number; name: string; note?: string; sets: NextSet[]; change?: NextChange; hold?: string; unticked: boolean; assisted: boolean }
 /** an exercise that stays as it is, with the routine's numbers in short ("3 × 20 kg × 10") */
 export interface NextSame { id: string; name: string; fixed: boolean; sets: string }
 </script>
 
 <script setup lang="ts">
-// "Next time", opened from the Finish screen: each exercise whose routine numbers change, set by set in three labelled
+// "Next time", opened from the Finish screen: each exercise whose routine numbers change, every set of it in three labelled
 // columns, so it never reads as one number: what the routine planned before this workout, what you did, and next time
 // (today's numbers, then Progression). A weight change gets its own row saying what changes and why in plain words
 // (what you did against the plan); a Suggest one has its Apply switch, off to start with: nothing applies unasked.
-// Every set at the top with the weight staying (Progression off, or sets of the routine not done) gets a row saying why.
+// Sets at the top with the weight staying (Progression off, or not every set at the top) get a row saying why.
 // Sets left unticked with numbers typed are pointed out, with a way back to the exercise. The exercises that stay the same fold into one line at the bottom.
 import { computed, ref } from "vue";
 import { useWorkout } from "./useWorkout";
@@ -66,7 +66,7 @@ const joinCls = (g: NextGroup, k: number) => sideJoinCls(g.sets, g.sets.map((x) 
             <td class="nt-sk" :class="joinCls(g, k)"><span class="sk" :class="badge(x.kind)">{{ x.label }}</span></td>
             <td class="nt-pl"><span v-for="(p, k) in x.planned" :key="k" class="nt-v">{{ p }}</span></td>
             <td class="nt-did"><span v-for="(p, k) in x.did" :key="k" class="nt-v">{{ p }}</span></td>
-            <td class="nt-nx" :class="x.trend === 'up' ? 'pos' : x.trend === 'down' ? 'neg' : ''">
+            <td class="nt-nx" :class="[x.trend === 'up' ? 'pos' : x.trend === 'down' ? 'neg' : '', { same: x.same }]">
               <span v-for="(p, k) in x.next" :key="k" class="nt-v"><Icon v-if="x.trend && !k" :name="x.trend === 'up' ? 'arrowUp' : 'arrowDown'" :size="12" />{{ p }}</span>
             </td>
           </tr>
@@ -134,6 +134,8 @@ const joinCls = (g: NextGroup, k: number) => sideJoinCls(g.sets, g.sets.map((x) 
 .nt-tbl .sj-b::before { bottom: calc(100% - var(--tdy)); }
 .nt-pl { color: var(--tx2); }
 .nt-nx { font-weight: 600; }
+/* a set whose numbers stay reads like its plan, so the ones that change stand out */
+.nt-nx.same { font-weight: 400; }
 .nt-nx .ico { vertical-align: -1px; margin-inline-end: 2px; }
 .nt-nx.pos { color: var(--pos); }
 .nt-nx.neg { color: var(--neg); }

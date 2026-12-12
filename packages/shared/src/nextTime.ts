@@ -82,9 +82,9 @@ export interface NextChange {
   /** why, in plain words: "You did 12 reps on every set, the top of 6-12", "Below 6 reps 3 workouts in a row" */
   reason: string;
 }
-/** An exercise whose working sets done today all reached the top of the rep range, yet its weight stays: Progression is
- * off, or the routine has working sets that weren't done today. `reason` says which, in plain words, so next time's
- * numbers never stay put without a word. */
+/** An exercise whose weight stays though sets done today reached the top of the rep range: Progression is off (every
+ * set done at the top), or only some of the routine's working sets reached the top (the others fell short or weren't
+ * ticked). `reason` says which, in plain words, so next time's numbers never stay put without a word. */
 export interface NextHold { routineExerciseId: string; reason: string }
 
 export type RoutineSetLike = { kind: string; reps: number | null; weightKg: number | null; durationS?: number | null; distanceM?: number | null; side?: string | null };
@@ -158,7 +158,7 @@ const range = (p: ProgressionOf) => (p.repsMin === p.repsMax ? `${p.repsMin}` : 
  * "Keep these numbers fixed" exercises and skipped ones keep everything. `accepted`: routine exercise ids whose
  * "suggest" change was switched on with Apply; the rest are not applied (their numbers still follow today). Pure, for
  * both the Finish screen and the engine. `missed` is each exercise's run of workouts with missed reps. `holds`: the
- * exercises whose sets done all reached the top while the weight stays, with why (NextHold). */
+ * exercises with sets at the top while the weight stays, with why (NextHold). */
 export function planNext<R extends RoutineItemLike>(exercises: R[], w: { exercises: WorkoutExercise[] }, d: ProgressionDefaults, accepted: Iterable<string> = []): { exercises: R[]; changes: NextChange[]; holds: NextHold[]; numbersChanged: boolean } {
   const on = new Set(accepted);
   const changes: NextChange[] = [];
@@ -239,13 +239,15 @@ export function planNext<R extends RoutineItemLike>(exercises: R[], w: { exercis
         // off isn't asked again at the very next miss
         if (mode === "auto" || on.has(re.id!)) next = moved;
         missed = 0;
-      } else if (dec.every((x) => done(x) >= p.repsMax)) {
-        // every set done reached the top, yet the weight stays: say why (Progression off, or sets of the routine not
-        // done today, as going up needs every working set at the top), never a silent cap of the reps at the top
-        const least = Math.min(...dec.map(done)), n = working.length;
-        const did = dec.length === 1 ? "the one working set you did" : `the ${dec.length} working sets you did`;
-        if (p.mode === "off") holds.push({ routineExerciseId: re.id!, reason: `${topText(least, dec.every((x) => done(x) === least), p)}. Progression is off ${cleanProgression(re.progression)?.mode === "off" ? "for this exercise" : "in Settings"}, so the weight only changes when you edit it` });
-        else if (dec.length < n) holds.push({ routineExerciseId: re.id!, reason: `You reached the top of ${range(p)} on ${did}, but the routine has ${n}. A set you did not do counts as short of the top, so ${assisted ? "the assistance goes down" : "the weight goes up"} once all ${n} reach ${p.repsMax} reps` });
+      } else if (p.mode === "off") {
+        // every set done reached the top, yet the weight stays: Progression is off, so say so
+        const least = Math.min(...dec.map(done));
+        if (dec.every((x) => done(x) >= p.repsMax)) holds.push({ routineExerciseId: re.id!, reason: `${topText(least, dec.every((x) => done(x) === least), p)}. Progression is off ${cleanProgression(re.progression)?.mode === "off" ? "for this exercise" : "in Settings"}, so the weight only changes when you edit it` });
+      } else if (p.stepKg > 0) {
+        // some sets reached the top and some didn't (or weren't ticked): the weight stays until all of them do. Said in
+        // counts of the routine's sets, which the Next time sheet lists each with what you did, so nothing is guessed
+        const top = dec.filter((x) => done(x) >= p.repsMax).length, n = working.length;
+        if (top > 0) holds.push({ routineExerciseId: re.id!, reason: `${top} of your ${n} sets reached ${p.repsMax} reps, the top of ${range(p)}. ${assisted ? "The assistance goes down" : "The weight goes up"} once all ${n} do` });
       }
     }
     if (JSON.stringify(next) !== JSON.stringify(sets)) numbersChanged = true;
