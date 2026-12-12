@@ -27,3 +27,4 @@ export * from "./routineCheck";
 export * from "./suggest";
 export * from "./programs";
 export * from "./fasting";
+export * from "./fastDay";

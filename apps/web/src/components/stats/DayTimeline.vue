@@ -24,7 +24,7 @@ import { useTip, TIP_ROOM, CHEVRON_W } from "../useTip";
 import { useChartZoom, HOUR_PX } from "../useChartZoom";
 import { useFmt } from "../../core/format";
 import { segColor, LANES, SEG_NAME, NO_STAGES_COLOR, type Seg } from "../../core/sleep";
-import { zoomHours, legendOf, DAY_DATA_COLOR, type DaySession } from "./daySessions";
+import { zoomHours, legendOf, DAY_DATA_COLOR, FAST_COLOR, type DaySession } from "./daySessions";
 import type { DayTimeline } from "./dayTimeline";
 import ChartShade from "../ChartShade.vue";
 import { shadeSpan, shadeFill } from "../chartShade";
@@ -46,7 +46,7 @@ const { sc, cls, zoom, most, on, cw: PW, left, set, by, scrollTo, pinned, pick, 
   max: () => (hours.value * HOUR_PX) / base.value, range: () => props.day, clear: () => { hover.value = null; go.value = null; } });
 // a lane's name as its lines: "Heart rate" is too wide for the margin on one, so it takes two, centred on its middle (ny)
 // what: the lane's name for a screen reader, listed in the chart's label
-type Lane = { key: "sleep" | "steps" | "heart"; name: string[]; what: string; y: number; h: number; ny: number };
+type Lane = { key: "sleep" | "fast" | "steps" | "heart"; name: string[]; what: string; y: number; h: number; ny: number };
 const LINE = 11;
 // the night's rows in the Sleep tab hypnogram's order (awake on top, deep at the foot), only the stages the night has; a
 // stretch only "asleep" sits in Light's row as there. The rows come from the day's summary, there before the stretches
@@ -64,6 +64,8 @@ const lanes = computed<Lane[]>(() => {
   // the night that ended this morning (the day's sleep is the night before it, as everywhere); with stages its name sits above its rows
   const night = "Sleep, the night before this day";
   if (props.tl.night) { if (rows.value.length) add("sleep", ["Sleep"], night, HEAD + rows.value.length * ROW, y + HEAD / 2); else add("sleep", ["Sleep"], night, BH + 4); }
+  // the day's fasts on a lane like a night without stages: one row of bars (a fast over midnight has its part on each day)
+  if (props.tl.fast.length) add("fast", ["Fasted"], "Fasted on this day", BH + 4);
   // Steps and Heart rate as the day's summary promises them, drawn empty while their hours load (dayTimeline.ts)
   if (props.tl.lanes.steps) add("steps", ["Steps"], "Steps on this day", 36);
   if (props.tl.lanes.heart) add("heart", ["Heart", "rate"], "Heart rate on this day", 40);
@@ -85,6 +87,7 @@ const sleepBlocks = computed(() => {
   return props.tl.sleep.filter((s) => (staged ? rowOf(s.k) >= 0 : s.k !== "awake")).map((s) => ({ ...s, x: sx(s.a), w: Math.max(2, sx(s.b) - sx(s.a)),
     y: staged ? l.y + HEAD + rowOf(s.k) * ROW + (ROW - BH) / 2 : l.y + 2, fill: !staged && s.k === "asleep" ? `url(#${uid}-ns)` : segColor(s.k) }));
 });
+const fastBars = computed(() => { const l = lane("fast"); return l ? props.tl.fast.map((f) => ({ ...f, x: sx(f.a), w: Math.max(2, sx(f.b) - sx(f.a)), y: l.y + 2 })) : []; });
 const stepBars = computed(() => {
   const l = lane("steps"); if (!l) return [];
   const top = Math.max(1, ...props.tl.steps.map((s) => s.value)), bw = Math.max(2, Math.min(14, hourW.value * 0.6));
@@ -110,7 +113,7 @@ const xt = computed(() => zoomHours(props.day, fmt.value, on.value ? hourW.value
 
 // Day by hour's buttons: twice or half the zoom around the middle of what's in view; the first step in starts at the
 // night (or the day's first record), not at midnight with the day out of view
-const first = () => props.tl.night?.a ?? Math.min(...props.tl.steps.map((s) => s.a), ...props.tl.hr.map((p) => p[0]), ...props.sessions.map((s) => s.a));
+const first = () => props.tl.night?.a ?? Math.min(...props.tl.fast.map((f) => f.a), ...props.tl.steps.map((s) => s.a), ...props.tl.hr.map((p) => p[0]), ...props.sessions.map((s) => s.a));
 function zoomIn() {
   const from1 = !on.value;
   by(2);
@@ -133,7 +136,7 @@ const move = (e: MouseEvent) => { if (!pinned.value) hover.value = dragging() ? 
 const leave = () => { if (!pinned.value) hover.value = null; };
 // a click or a tap pins the hour's tip (useChartZoom); what its tip opens: the session shaded where it was tapped, else
 // the lane
-const go = ref<{ tab: Lane["key"] } | { id: string } | null>(null);
+const go = ref<{ tab: Exclude<Lane["key"], "fast"> } | { id: string } | null>(null);
 function click(e: MouseEvent) {
   const r = (e.currentTarget as Element).getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * PW.value, y = ((e.clientY - r.top) / r.height) * H.value;
   // a session within its shaded band, a lane within its own rows; the room for the tip above them is empty space
@@ -145,7 +148,9 @@ function click(e: MouseEvent) {
   pick(key);
   if (key == null) return;
   hover.value = at;
-  go.value = z ? { id: z.key } : l ? { tab: l.key } : null;
+  // the Fasted lane opens the fast under the pointer (its page), nothing between fasts; the others their Stats tab
+  const f = l?.key === "fast" ? fastAt(at!) : undefined;
+  go.value = z ? { id: z.key } : f ? { id: `/fasting/${f.id}` } : l && l.key !== "fast" ? { tab: l.key } : null;
 }
 const openGo = () => { const g = go.value; if (!pinned.value || !g) return; unpin(); if ("id" in g) emit("pick", g.id); else emit("open", g.tab); };
 // the tip is never wider than the chart (useTip): past that, the hour goes first, then the other lanes' readings from
@@ -158,11 +163,13 @@ const fit = (head: string, rest: string[], go: boolean) => {
   while (r.length > 1 && r.join(" · ").length * TIP_CH > room) r.pop();
   return r;
 };
+const fastAt = (at: number) => props.tl.fast.find((f) => at >= f.a && at < f.b);
 const tip = computed(() => {
   const at = hover.value; if (at == null) return null;
   const h0 = new Date(at); h0.setMinutes(0, 0, 0);
   const a = h0.getTime(), parts: { k: Lane["key"] | string; text: string }[] = [];
   const seg = props.tl.sleep.find((s) => at >= s.a && at < s.b); if (seg) parts.push({ k: "sleep", text: SEG_NAME[seg.k] });
+  const fs = fastAt(at); if (fs) parts.push({ k: `/fasting/${fs.id}`, text: `Fasted ${fmt.value.dur(Math.round((fs.b - fs.a) / 60000) * 60, true)}${fs.running ? " so far" : ""}` });
   const st = props.tl.steps.find((s) => s.a === a); if (st) parts.push({ k: "steps", text: `${fmt.value.num(st.value, 0)} steps` });
   const near = props.tl.hr.reduce<[number, number] | null>((m, p) => (Math.abs(p[0] - at) <= 10 * 60000 && (!m || Math.abs(p[0] - at) < Math.abs(m[0] - at)) ? p : m), null); if (near) parts.push({ k: "heart", text: `${fmt.value.num(near[1], 0)} bpm` });
   for (const z of shades.value) if (at >= z.a && at <= z.b) parts.push({ k: z.key, text: z.name });
@@ -199,6 +206,7 @@ const tip = computed(() => {
           <line v-for="r in sleepRows" :key="r.k" class="gl" :x1="r.x1" :x2="r.x2" :y1="r.y" :y2="r.y" pointer-events="none" />
           <g pointer-events="none">
             <rect v-for="(b, i) in sleepBlocks" :key="'z' + i" :x="b.x" :y="b.y" :width="b.w" :height="BH" rx="2" :style="{ fill: b.fill }" />
+            <rect v-for="b in fastBars" :key="'f' + b.id + b.a" :x="b.x" :y="b.y" :width="b.w" :height="BH" rx="2" :style="{ fill: FAST_COLOR }" />
             <rect v-for="(b, i) in stepBars" :key="'s' + i" :x="b.x" :y="b.y" :width="b.w" :height="b.h" :rx="b.rx" :style="{ fill: DAY_DATA_COLOR }" />
             <path v-if="hrPath" :d="hrPath" class="ln" :style="{ stroke: DAY_DATA_COLOR }" />
           </g>

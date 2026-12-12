@@ -49,13 +49,17 @@ Header with the window and dates; stat tiles (length, target, % reached, eating 
 section from slice 3; edit times, change window, delete in ⋮; past fasts on `/fasting` open it. Goal detail rows
 open it too. A running fast's page is reached from its ⋮ (Heart rate and details) and counts on live.
 
-## Slice 5: "Fasted" row in the day timeline
+## Slice 5: "Fasted" row in the day timeline (built)
 `components/stats/dayTimeline.ts`: a row like the sleep row, bars for the parts of fasts that fall on that day
 (a fast over midnight shows on both days). Only with the feature on. Adds `calendar`/`stats` topics to `fast`.
 
-## Slice 6: quick menu
+## Slice 6: quick menu (built in round 3)
 `shell/StartSheet.vue` (+ sheet) and MorePage's Log list: "Start fasting" (last window, one tap) or "End fast" while
 one runs; a running fast's bar like the interval timer's MiniBar.
+Built: `core/fasting.ts` holds what the Fasting page, the + sheet, More and the bar share (`useFastActions`: start in the last
+window, end with the early-end confirm; `useFastBar`). The entries sit last in the Log lists of the + sheet and More; the
+bar is MiniBar's fourth, hidden on the Fasting page and the running fast's own page and not shown on the workout page's
+strips. The shells count it for the bottom room (`withbar4` added). `useFasts(enabled)` asks only while the feature is on.
 
 ## Slice 7: home screen widgets
 Android widgets through the Capacitor app (`apps/android`): a running-fast widget (ring, time so far, End), a start

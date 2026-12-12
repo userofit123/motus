@@ -28,6 +28,8 @@ export const WORKOUT_COLOR = "var(--c5)", ACTIVITY_COLOR = "var(--c3)";
 /** The day charts' own data (steps, heart rate) in the accent as every other chart's; the sessions read apart from it by
  *  their tinted span, the strip along its foot, the legend and the list under the chart */
 export const DAY_DATA_COLOR = "var(--acc)";
+/** The Fasted row's bars: the accent's second tone, apart from the steps and heart rate and from the sleep stages */
+export const FAST_COLOR = "var(--acc2)";
 
 /** Today as "YYYY-MM-DD", moving on past midnight while a tab stays open (checked each minute and when the app comes
  *  back to the front), so "Today", "Last night" and the never-past-today arrows stay right */

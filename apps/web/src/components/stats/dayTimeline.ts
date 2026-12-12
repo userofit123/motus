@@ -1,14 +1,15 @@
 // One day at a glance (the Calendar's day card, M-244): what the band saved for the day, on one timeline from midnight
 // to midnight: the night that ended that morning (its stages when they were saved), the steps by hour and the heart
-// rate. Each part is asked under the same key its Stats day asks it under (Sleep's night, Steps' hours, Heart's
+// rate, and the day's fasts as the Fasted row (not the band's: only the fasting feature). Each part is asked under the same key its Stats day asks it under (Sleep's night, Steps' hours, Heart's
 // samples), so opening that tab from here finds it loaded, and a sync reloads both. Only the parts that hold something
 // come back; `has` is false when none does, so the card draws no empty chart. Which parts there are comes from the day's
 // summary (a night, steps, a heart rate), there before the hours and readings load, so the card has its loaded height
 // from the start and doesn't grow as they come in or shrink and grow again on the next day.
-import { computed, type Ref } from "vue";
+import { computed, ref, onScopeDispose, type Ref } from "vue";
 import { useQuery, keepPreviousData } from "@tanstack/vue-query";
 import { api } from "../../api/client";
-import type { HealthDay } from "../../api/queries";
+import { useFasts, useSettings, type HealthDay } from "../../api/queries";
+import { fastDaySpans, type FastSpan } from "@motus/shared";
 import { hrSamples } from "../../core/heart";
 import { nightSegments, hasStages, LANES, type Seg, type SleepRecord } from "../../core/sleep";
 import { midnight, nextMidnight } from "./daySessions";
@@ -24,6 +25,8 @@ export interface DayTimeline {
   /** the night's part inside the day and its stage rows (empty when the band saved no stages), from the day's summary,
    *  which is there before the stretches load, so the card keeps its height while they do */
   night: { a: number; b: number; rows: Seg["k"][] } | null;
+  /** the parts of fasts inside the day, from the fasting feature's fasts (a running one up to now); empty with the feature off */
+  fast: FastSpan[];
   /** steps in each hour, from its start (ms) */
   steps: { a: number; value: number }[];
   /** heart rate, one point per 5 minutes with readings ([ms, bpm]) */
@@ -41,6 +44,12 @@ export function useDayTimeline(date: Ref<string>, day: Ref<HealthDay | null | un
   const t0 = computed(() => (night.value ? Date.parse(night.value.startAt) : 0)), t1 = computed(() => (night.value ? Date.parse(night.value.endAt) : 0));
   const sleepQ = useQuery({ queryKey: computed(() => ["readings", "night", "sleep", date.value, t0.value]), enabled: on(() => !!night.value), retry: false,
     queryFn: () => api.get<{ records: SleepRecord[] }>("/health/records", { type: "sleep", from: iso(t0.value - 3600_000), to: iso(t1.value + 3600_000) }) });
+  // the Fasted row: fasts are not the band's, so it needs neither the band nor `enabled`, only the feature; a running
+  // fast's bar grows with the minute
+  const settings = useSettings(), fastsQ = useFasts(computed(() => !!settings.value.features.fasting)), now = ref(Date.now());
+  const tick = setInterval(() => { now.value = Date.now(); }, 60_000);
+  onScopeDispose(() => clearInterval(tick));
+  const fast = computed(() => (settings.value.features.fasting ? fastDaySpans(fastsQ.data.value ?? [], from.value, to.value, now.value) : []));
   const hourQ = useQuery({ queryKey: computed(() => ["readings", "hourly", "steps", date.value]), enabled: on(() => (day.value?.steps ?? 0) > 0), retry: false, placeholderData: keepPreviousData,
     queryFn: () => api.get<{ hours: { at: string; sum?: number }[] }>("/health/records/hourly", { type: "steps", from: iso(from.value), to: iso(to.value), zone }) });
   const hrQ = useQuery({ queryKey: computed(() => ["readings", "day", "heart_rate", date.value]), enabled: on(() => true), retry: false, placeholderData: keepPreviousData,
@@ -78,8 +87,8 @@ export function useDayTimeline(date: Ref<string>, day: Ref<HealthDay | null | un
     const same = day.value?.date === date.value;
     const loading = (q: { isPending: Ref<boolean>; isPlaceholderData: Ref<boolean> }) => q.isPending.value || q.isPlaceholderData.value;
     const lanes = { steps: steps.length > 0 || (same && (day.value?.steps ?? 0) > 0 && loading(hourQ)), heart: hrs.length > 0 || (same && !!day.value?.hr && loading(hrQ)) };
-    return { from: lo, to: hi, sleep, night: nt, steps, hr: hrs, lanes };
+    return { from: lo, to: hi, sleep, night: nt, fast: fast.value, steps, hr: hrs, lanes };
   });
-  const has = computed(() => !!tl.value.night || tl.value.lanes.steps || tl.value.lanes.heart);
+  const has = computed(() => !!tl.value.night || tl.value.fast.length > 0 || tl.value.lanes.steps || tl.value.lanes.heart);
   return { tl, has };
 }
