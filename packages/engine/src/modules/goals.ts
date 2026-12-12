@@ -96,7 +96,7 @@ async function valueFor(q: Sql, g: Goal, w: Window, s: Settings, now: Date, tzMi
       AND (a.source = 'health_connect' OR a.route IS NOT NULL OR NOT EXISTS (SELECT 1 FROM activity_types t WHERE t.slug = a.type AND NOT t.has_distance AND NOT t.has_gps))`, [...P, anyType])) / 1000;
     case "sessions": {
       const w = !g.scopeId || goalTypes(g.scopeId).includes("workout") ? await one(`SELECT count(*) v FROM workouts w WHERE ${done}`, P) : 0;
-      const a = g.scopeId && !types.length ? 0 : await one(`SELECT count(*) v FROM activities WHERE started_at >= $1 AND started_at < $2 AND ($3::text[] IS NULL OR type = ANY($3::text[]))`, [...P, anyType]);
+      const a = g.scopeId && !types.length ? 0 : await one(`SELECT count(*) v FROM activities WHERE started_at >= $1 AND started_at < $2 AND ($3::text[] IS NULL AND type <> ALL($4::text[]) OR type = ANY($3::text[]))`, [...P, anyType, NOT_TRAINING]);
       return w + a;
     }
     case "activity_count": return one(`SELECT count(*) v FROM activities WHERE started_at >= $1 AND started_at < $2 AND ($3::text[] IS NULL OR type = ANY($3::text[]))`, [...P, anyType]);
@@ -218,7 +218,7 @@ async function goalLog(q: Sql, g: Goal, w: Window, tzMin: number): Promise<{ kin
       return wk(`AND EXISTS (SELECT 1 FROM workout_exercises we JOIN exercises e ON e.id = we.exercise_id WHERE we.workout_id = w.id AND we.status <> 'skipped'
         AND (e.primary_muscles && $3::text[] OR e.secondary_muscles && $3::text[]))`, [muscles]);
     }
-    case "sessions": return !chosen.length ? both(await wk(), await acts(null)) : !types.length ? wk() : chosen.includes("workout") ? both(await wk(), await acts(types)) : acts(types);
+    case "sessions": return !chosen.length ? both(await wk(), await acts(null, true)) : !types.length ? wk() : chosen.includes("workout") ? both(await wk(), await acts(types)) : acts(types);
     case "activity_distance": case "activity_count": return acts(chosen.length ? types : null);
     case "activity_minutes": return acts(chosen.length ? types : null, true);
     case "max_weight": case "e1rm": case "max_reps": case "max_duration": case "exercise_count":

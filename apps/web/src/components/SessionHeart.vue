@@ -113,7 +113,7 @@ const tiles = computed(() => {
   const c = cadence.value;
   if (c) out.push({ key: "cad", icon: "cadence", label: "Average cadence", value: f.num(mean(c.pts), 0), unit: c.unit, sub: "while moving" });
   if (hrv.value.length) out.push({ key: "hrv", icon: "wave", label: "HRV", value: f.num(mean(hrv.value), 0), unit: "ms", sub: "average during the session" });
-  if (breath.value.length) out.push({ key: "br", icon: "gauge", label: "Breathing rate", value: f.num(mean(breath.value), 0), unit: "breaths/min", sub: "average during the session" });
+  if (breath.value.length) out.push({ key: "br", icon: "gauge", label: "Breathing", value: f.num(mean(breath.value), 0), unit: "br/min", sub: "average during the session" });
   return out;
 });
 // where it all came from, under the title, in the same words as the activity's tiles ("From your watch")
