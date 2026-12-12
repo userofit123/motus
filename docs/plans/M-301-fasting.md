@@ -27,22 +27,27 @@ Taken as 20:4 (fast 20 h, eat within 4 h, the "Warrior" window); asked in the no
   fast. Stat tiles (this week, hours this week, longest) and the past fasts with a ring each (full + check = reached).
   Reached from More > Pages on the phone and the account menu on the computer (like Body) until slices 6-7 add more.
 
-## Slice 2: Learn content (science-based, with sources)
+## Slice 2: Learn content (science-based, with sources) (built in round 2)
 Lessons in `components/learn/lessons.ts` through the existing LearnButton/LearnSheet/SourceRow: what fasting does
 (glycogen, the switch to fat use around 12-16 h, ketones), what the evidence says (time-restricted eating trials,
 e.g. Lowe 2020 JAMA IM, Liu 2022 NEJM: weight loss similar to calorie restriction; de Cabo & Mattson 2019 NEJM
 review), why each window exists, who should not fast (pregnancy, diabetes on medication, eating disorders, under 18),
 and training while fasted. A Learn button on the Fasting page and in the window picker.
+Built as one lesson `fasting` (lessons.ts; the windows' reasons in `FAST_WHY`, keyed by plan id): the learn cap in the
+running fast's card header and in the window picker's label row. The switch to fat is given as 12-36 h, as de Cabo &
+Mattson 2019 state it. No translations: the app has none.
 
-## Slice 3: heart rate and health data on the fast's page
+## Slice 3: heart rate and health data on the fast's page (built in round 2)
 Read the band's existing data for the fast's span: `hr_days.hr` series (5-min points) cut to started_at..ended_at,
 resting HR and HRV from the daily logs / health imports for the nights inside the fast, sleep nights inside it.
 Reuse `SessionHeart.vue` / `HeartRate.vue` and the LineChart; nothing new is stored.
+Built as GET /fasts/:id/health (series cut to the fast, nights whose sleep overlaps it with that morning's resting HR
+and HRV; a day with only those counts when its 6:00 is inside); a running fast is read up to now (`until`).
 
-## Slice 4: per-fast page `/fasting/:id`
+## Slice 4: per-fast page `/fasting/:id` (built in round 2)
 Header with the window and dates; stat tiles (length, target, % reached, eating window that followed); the heart
 section from slice 3; edit times, change window, delete in ⋮; past fasts on `/fasting` open it. Goal detail rows
-open it too.
+open it too. A running fast's page is reached from its ⋮ (Heart rate and details) and counts on live.
 
 ## Slice 5: "Fasted" row in the day timeline
 `components/stats/dayTimeline.ts`: a row like the sleep row, bars for the parts of fasts that fall on that day

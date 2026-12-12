@@ -33,6 +33,7 @@ export const router = createRouter({
     { path: "/activities/:id", name: "activity", component: () => import("./pages/ActivityPage.vue") },
     { path: "/body", name: "body", component: () => import("./pages/BodyPage.vue") },
     { path: "/fasting", name: "fasting", component: () => import("./pages/FastingPage.vue") },
+    { path: "/fasting/:id", name: "fast", component: () => import("./pages/FastPage.vue") },
     { path: "/more", name: "more", component: () => import("./pages/MorePage.vue") },
     { path: "/settings/updates", redirect: "/settings/versions" }, // the old name of App & Versions
     { path: "/settings/profile", redirect: "/settings/account" }, // Profile was folded into Account; body facts moved to the Body page

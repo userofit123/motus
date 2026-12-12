@@ -4,7 +4,8 @@
 import { FAST_PLANS, CUSTOM_FAST, FAST_MIN_H, FAST_MAX_H } from "@motus/shared";
 import type { Router } from "../router";
 import type { Sql } from "../db";
-import { camel, id, oneOf, numOrNull, isoTime } from "../util";
+import { camel, id, oneOf, numOrNull, isoTime, tzOf } from "../util";
+import { HEALTH_SOURCE } from "./health";
 import { uuidv7 } from "../ids";
 import { bad, notFound } from "../errors";
 
@@ -37,6 +38,37 @@ export function fastRoutes(r: Router) {
   r.get("/fasts", async ({ q }, _p, _b, qs) => {
     const limit = Math.min(500, Math.max(1, Number(qs.limit) || 100));
     return (await q.query("SELECT * FROM fasts ORDER BY (ended_at IS NULL) DESC, started_at DESC LIMIT $1", [limit])).rows.map((x: any) => camel(x));
+  });
+  // The band's data over one fast (its page), read from what is already saved; nothing new is stored. The heart rate:
+  // the 5-minute series each day keeps (hr_days), cut to the fast's time (a fast over midnight takes from both days).
+  // The nights inside it: a night of sleep that overlaps the fast, with that morning's resting heart rate and HRV; a
+  // day with those and no night's detail counts when its morning (6:00 on the device's clock, tz) is inside the fast.
+  // A running fast is read up to now (until).
+  r.get("/fasts/:id/health", async (ctx, p, _b, qs) => {
+    const f = await one(ctx.q, id(p.id));
+    const a = new Date(f.startedAt).getTime(), b = f.endedAt ? new Date(f.endedAt).getTime() : ctx.now().getTime();
+    const tz = tzOf(qs), DAY = 86400000, day = (ms: number) => new Date(ms - tz * 60000).toISOString().slice(0, 10);
+    // a day either side: the series' times decide what is inside, so a day filed on another clock still gives its part
+    const from = day(a - DAY), to = day(b + DAY);
+    const hr = (await ctx.q.query("SELECT hr FROM hr_days WHERE date >= $1::date AND date <= $2::date", [from, to])).rows
+      .flatMap((d: any) => ((typeof d.hr === "string" ? JSON.parse(d.hr) : d.hr) ?? []) as [number, number][])
+      .filter(([t]) => t * 1000 >= a && t * 1000 < b).sort((x, y) => x[0] - y[0]);
+    // a night shows while its day's sleep is there (as /health/sleep); time asleep is the person's own when they changed it
+    const slept = new Map((await ctx.q.query(
+      `SELECT to_char(n.date, 'YYYY-MM-DD') AS date, n.start_at, n.end_at, n.asleep_min, d.value AS sleep_h, d.source
+       FROM sleep_nights n JOIN daily_logs d ON d.user_id = n.user_id AND d.date = n.date AND d.kind = 'sleep_h'
+       WHERE n.start_at < $2 AND n.end_at > $1`, [new Date(a).toISOString(), new Date(b).toISOString()])).rows
+      .map((x: any) => [x.date as string, { startAt: new Date(x.start_at).toISOString(), endAt: new Date(x.end_at).toISOString(),
+        asleepMin: x.source !== HEALTH_SOURCE && Number(x.sleep_h) ? Math.round(Number(x.sleep_h) * 60) : (x.asleep_min as number) }] as const));
+    const vals = (await ctx.q.query("SELECT to_char(date, 'YYYY-MM-DD') AS date, kind, value FROM daily_logs WHERE kind IN ('resting_hr', 'hrv') AND date >= $1::date AND date <= $2::date",
+      [from, to])).rows as { date: string; kind: string; value: unknown }[];
+    const morning = (d: string) => Date.parse(`${d}T06:00:00Z`) + tz * 60000;
+    const dates = [...new Set([...slept.keys(), ...vals.map((v) => v.date).filter((d) => !slept.has(d) && morning(d) >= a && morning(d) < b)])].sort();
+    const val = (d: string, k: string) => { const v = vals.find((x) => x.date === d && x.kind === k); return v ? Number(v.value) : null; };
+    return {
+      until: new Date(b).toISOString(), hr,
+      nights: dates.map((d) => ({ date: d, sleep: slept.get(d) ?? null, restingHr: val(d, "resting_hr"), hrv: val(d, "hrv") })),
+    };
   });
   r.post("/fasts", async (ctx, _p, b) => {
     if ((await ctx.q.query("SELECT 1 FROM fasts WHERE ended_at IS NULL LIMIT 1")).rows.length) throw bad("A fast is already running. End it first.");

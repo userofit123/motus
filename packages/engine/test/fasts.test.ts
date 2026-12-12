@@ -66,4 +66,40 @@ describe("fasts", () => {
     await call("DELETE", `/fasts/${f.id}`);
     expect((await send("DELETE", `/fasts/${f.id}`)).status).toBe(404);
   });
+  it("reads the band's data over a fast: the heart rate cut to its time, and the nights inside it", async () => {
+    for (const f of await call("GET", "/fasts")) await call("DELETE", `/fasts/${f.id}`);
+    const q = (sql: string, args: unknown[]) => eng.db.admin.query(sql, args);
+    // a 16:8 fast over midnight (UTC clock, tz 0): 20:00 on 1 Dec to 12:00 on 2 Dec
+    const f = await call("POST", "/fasts", { plan: "16:8", startedAt: "2026-12-01T20:00:00Z" });
+    await call("PUT", `/fasts/${f.id}`, { endedAt: "2026-12-02T12:00:00Z" });
+    const at = (iso: string) => Date.parse(iso) / 1000;
+    await q("INSERT INTO hr_days (user_id, date, hr) VALUES ($1, '2026-12-01', $2), ($1, '2026-12-02', $3)", [U,
+      JSON.stringify([[at("2026-12-01T19:55:00Z"), 90], [at("2026-12-01T20:00:00Z"), 70], [at("2026-12-01T23:55:00Z"), 60]]),
+      JSON.stringify([[at("2026-12-02T00:00:00Z"), 58], [at("2026-12-02T11:55:00Z"), 75], [at("2026-12-02T12:00:00Z"), 99]])]);
+    // the night of 1-2 Dec inside it, the night before outside; resting HR and HRV filed under the day woken up
+    await q("INSERT INTO daily_logs (user_id, date, kind, value, source) VALUES ($1, '2026-12-01', 'sleep_h', 7, 'health_connect'), ($1, '2026-12-02', 'sleep_h', 7.5, 'manual'), ($1, '2026-12-01', 'resting_hr', 60, 'health_connect'), ($1, '2026-12-02', 'resting_hr', 52, 'health_connect'), ($1, '2026-12-02', 'hrv', 48, 'health_connect')", [U]);
+    await q("INSERT INTO sleep_nights (user_id, date, start_at, end_at, asleep_min, awake_min) VALUES ($1, '2026-12-01', '2026-11-30T23:00:00Z', '2026-12-01T06:00:00Z', 400, 20), ($1, '2026-12-02', '2026-12-01T23:30:00Z', '2026-12-02T07:00:00Z', 420, 30)", [U]);
+    const h = await eng.handle({ method: "GET", path: `/fasts/${f.id}/health`, query: { tz: "0" }, userId: U });
+    expect(h.status).toBe(200);
+    const b = h.body as any;
+    expect(b.hr.map((p: [number, number]) => p[1])).toEqual([70, 60, 58, 75]);
+    // the person's own 7.5 h of sleep, not the band's 420 minutes
+    expect(b.nights).toEqual([{ date: "2026-12-02", sleep: { startAt: "2026-12-01T23:30:00.000Z", endAt: "2026-12-02T07:00:00.000Z", asleepMin: 450 }, restingHr: 52, hrv: 48 }]);
+    expect(b.until).toBe("2026-12-02T12:00:00.000Z");
+    await call("DELETE", `/fasts/${f.id}`);
+  });
+  it("reads a running fast up to now, and has nothing to show without band data", async () => {
+    const f = await call("POST", "/fasts", { plan: "16:8", startedAt: hoursAgo(3) });
+    const now = Date.now() / 1000;
+    const empty = (await eng.handle({ method: "GET", path: `/fasts/${f.id}/health`, query: { tz: "0" }, userId: U })).body as any;
+    expect(empty.hr).toEqual([]);
+    expect(empty.nights).toEqual([]);
+    // a reading an hour ago is in; one five hours ago, before the fast, is not
+    await eng.db.admin.query("INSERT INTO hr_days (user_id, date, hr) VALUES ($1, current_date, $2) ON CONFLICT (user_id, date) DO UPDATE SET hr = EXCLUDED.hr",
+      [U, JSON.stringify([[Math.round(now - 5 * 3600), 80], [Math.round(now - 3600), 64]])]);
+    const b = (await eng.handle({ method: "GET", path: `/fasts/${f.id}/health`, query: { tz: "0" }, userId: U })).body as any;
+    expect(Date.parse(b.until)).toBeGreaterThan(Date.now() - 60000);
+    expect(b.hr.map((p: [number, number]) => p[1])).toEqual([64]);
+    await call("DELETE", `/fasts/${f.id}`);
+  });
 });

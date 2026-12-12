@@ -3,6 +3,7 @@
 // A new lesson is one more entry; the sheet lays every lesson out the same way.
 import { WEEKLY_SET_RANGE, MIN_NIGHTS, SLEEP_WEIGHTS, ACTIVITY_WEIGHTS, STRENGTH_WEIGHTS, WEEKLY_ACTIVE_MIN, STRENGTH_DAYS, GOOD_EFFICIENCY, MODERATE_FROM, VIGOROUS_FROM, SET_LOAD, MINUTE_LOAD, MIN_LOAD_DAYS, HR_ZONES, ZONE_WEIGHTS } from "@motus/shared";
 import { GOALS, SESSION_SETS, TWICE, RECOVER_SETS, DELOAD_EVERY, restText, CHECK_RESEARCH } from "@motus/shared";
+import { FAST_PLANS, FAST_MIN_H, FAST_MAX_H } from "@motus/shared";
 
 /** `ref`: a source's full reference, under what it found */
 export type LessonRow = { icon: string; t: string; s?: string; r?: string; ok?: boolean; ref?: string };
@@ -32,6 +33,22 @@ const MUSCLE_SET_ROWS = [
   // "split" is the app's left-and-right icon (the "One side at a time" menu item)
   { icon: "split", t: "Left and right sets", s: "A left set and a right set of a one-arm or one-leg exercise (one-arm curl, left then right: biceps)", r: "1 set" },
 ];
+
+// why each fasting window is as long as it is, by plan id (FAST_PLANS in @motus/shared); trials cited in the fasting
+// lesson's "What the trials found" are named in the text, the others carry their reference here
+const FAST_WHY: Record<string, Omit<LessonRow, "icon" | "t">> = {
+  "12:12": { s: "An overnight fast: dinner at 8 in the evening, breakfast at 8 in the morning. When people logged everything they ate and drank in an app (Gill and Panda, 2015), half of them spread it over nearly 15 hours a day or more, so 12 hours is a gentle first step for most",
+    ref: "Gill S, Panda S. A smartphone app reveals erratic diurnal eating patterns in humans that can be modulated for health benefits. Cell Metabolism, 2015; 22(5): 789-798" },
+  "14:10": { s: "10 hours to eat, for example 9 in the morning to 7 in the evening. 19 people with metabolic syndrome ate this way for 12 weeks (Wilkinson and others, 2020): they lost about 3% of their weight and their blood pressure dropped. A small study without a group to compare with",
+    ref: "Wilkinson MJ, et al. Ten-hour time-restricted eating reduces weight, blood pressure, and atherogenic lipids in patients with metabolic syndrome. Cell Metabolism, 2020; 31(1): 92-104" },
+  "16:8": { s: "The most studied window: 8 hours to eat, for example noon to 8 in the evening, which skips breakfast. In the trial by Lowe and others (above), it did no better than 3 meals a day when people didn't also eat less" },
+  "18:6": { s: "6 hours to eat, for example 1 to 7 in the afternoon and evening. In the trial by Cienfuegos and others (above), people lost about 3% of their weight in 8 weeks" },
+  "20:4": { s: "Known as the Warrior diet: 4 hours to eat, often one big meal and a snack. In the same trial by Cienfuegos and others, 4 hours brought no more weight loss than 6" },
+  omad: { s: "One meal a day, 23 hours without food. Normal-weight adults ate all their day's food in one evening meal for 8 weeks, without eating less (Stote and others, 2007): they lost a little fat, but they were hungrier and their blood pressure and LDL cholesterol went up",
+    ref: "Stote KS, et al. A controlled trial of reduced meal frequency without caloric restriction in healthy, normal-weight, middle-aged adults. American Journal of Clinical Nutrition, 2007; 85(4): 981-988" },
+  "36h": { s: "A whole day without food, then 12 hours to eat: alternate-day fasting. Healthy adults who weren't overweight fasted this way for 4 weeks (Stekovic and others, 2019): they ate 37% less on average, lost fat and had more ketones even on eating days. People in the study who had fasted this way for over 6 months showed no harm from it",
+    ref: "Stekovic S, et al. Alternate day fasting improves physiological and molecular markers of aging in healthy, non-obese humans. Cell Metabolism, 2019; 30(3): 462-476" },
+};
 
 export const LESSONS = {
   weeklySets: {
@@ -157,6 +174,51 @@ export const LESSONS = {
         { icon: "check", t: "About your usual", s: "From 20% below to 30% above your usual week" },
         { icon: "arrowUp", t: "More than usual", s: "30-50% above your usual week: lowers your readiness" },
         { icon: "arrowUp", t: "Much more than usual", s: "More than 50% above your usual week: lowers your readiness more" },
+      ] },
+    ],
+  },
+  // fasting (M-301): what a fast does, what trials found, why each window, who should not fast, training while fasted
+  fasting: {
+    title: "Fasting",
+    intro: "What happens in your body while you go without food, what trials found fasting does and doesn't do, and why each window is as long as it is. In most trials fasting helped people lose weight because they ate less, not because of the hours themselves.",
+    sections: [
+      { heading: "What happens while you fast", rows: [
+        { icon: "clock", t: "The first hours", s: "Your body uses the food from your last meal, then the sugar stored in your liver (glycogen). Your insulin goes down as the meal is used up" },
+        { icon: "flame", t: "The switch to fat", s: "As the liver's stored sugar runs low, your body burns more fat and turns some of it into ketones, a fuel your brain and muscles can use. When this happens depends on what you ate and how much you moved before the fast", r: "12-36 h" },
+        { icon: "note", t: "de Cabo & Mattson, 2019", s: "A review of fasting research in animals and people: the body switches from sugar to fat and ketones 12-36 hours after the last meal. In animals this improved blood sugar, blood pressure and lifespan. Trials in people are shorter and mostly measure weight, blood sugar and blood pressure",
+          ref: "de Cabo R, Mattson MP. Effects of intermittent fasting on health, aging, and disease. New England Journal of Medicine, 2019; 381(26): 2541-2551" },
+      ] },
+      { heading: "What the trials found", rows: [
+        { icon: "note", t: "Liu et al., 2022", s: "139 adults with obesity ate fewer calories for a year; half of them also ate only from 8 in the morning to 4 in the afternoon. Both groups lost about as much weight: 8.0 kg with the eating window, 6.3 kg without, a gap too small to be sure it was real",
+          ref: "Liu D, et al. Calorie restriction with or without time-restricted eating in weight loss. New England Journal of Medicine, 2022; 386(16): 1495-1504" },
+        { icon: "note", t: "Lowe et al., 2020", s: "116 adults with overweight or obesity took part for 12 weeks: half ate only from noon to 8 in the evening (16:8) with no other changes, half ate 3 meals a day. Both groups lost little weight (0.9 kg against 0.7 kg), and among the 50 people measured in person, the 16:8 group lost more lean mass, which includes muscle",
+          ref: "Lowe DA, et al. Effects of time-restricted eating on weight loss and other metabolic parameters in women and men with overweight and obesity: the TREAT randomized clinical trial. JAMA Internal Medicine, 2020; 180(11): 1491-1499" },
+        { icon: "note", t: "Cienfuegos et al., 2020", s: "Adults with obesity ate only within 4 hours (20:4) or 6 hours (18:6) a day for 8 weeks, against a group that ate as usual. Without counting calories, both fasting groups ate about 550 kcal a day less and lost about 3% of their weight",
+          ref: "Cienfuegos S, et al. Effects of 4- and 6-h time-restricted feeding on weight and cardiometabolic health: a randomized controlled trial in adults with obesity. Cell Metabolism, 2020; 32(3): 366-378" },
+        { icon: "info", t: "What this means for you", s: "Fasting can make it easier to eat less without counting calories. Eating the same food in fewer hours hasn't clearly helped more. Most trials lasted 2-12 months, so the effects over years aren't known yet" },
+      ] },
+      { heading: "Why each window", rows: [
+        ...FAST_PLANS.map((p) => ({ icon: "clock", t: p.name, ...FAST_WHY[p.id] })),
+        { icon: "edit", t: "Custom", s: `Hours of your own, from ${FAST_MIN_H} to ${FAST_MAX_H}. Going longer than ${FAST_MAX_H / 24} days without food needs a doctor's care, not a timer` },
+      ] },
+      { heading: "Who should talk to a doctor first", rows: [
+        { icon: "user", t: "Under 18", s: "Children and teenagers need regular meals to grow" },
+        { icon: "heart", t: "Pregnant or breastfeeding", s: "You and your baby need a steady supply of food" },
+        { icon: "heartPulse", t: "Diabetes medication", s: "On insulin or other medicine that lowers blood sugar, your blood sugar can drop too low while you fast. A review for doctors advises changing the doses with your doctor before you fast and checking your blood sugar more often",
+          ref: "Grajower MM, Horne BD. Clinical management of intermittent fasting in patients with diabetes mellitus. Nutrients, 2019; 11(4): 873" },
+        { icon: "info", t: "An eating disorder, now or in the past", s: "Skipping meals on a schedule can bring back restricting or binge eating" },
+        { icon: "scale", t: "Underweight", s: "Fasting makes it harder to eat enough" },
+        { icon: "clock", t: "Medicine taken with food", s: "Ask your doctor how to time it around your eating hours" },
+        { icon: "info", t: "A long-term illness", s: "For example heart or kidney disease, or low blood pressure: ask your doctor whether fasting is safe for you" },
+      ] },
+      { heading: "Training while fasted", rows: [
+        { icon: "note", t: "Aird, Davies & Carson, 2018", s: "A review of 46 studies: eating before exercise helped performance in endurance sessions longer than about an hour, and made no difference in shorter ones",
+          ref: "Aird TP, Davies RW, Carson BP. Effects of fasted vs fed-state exercise on performance and post-exercise metabolism: a systematic review and meta-analysis. Scandinavian Journal of Medicine & Science in Sports, 2018; 28(5): 1476-1493" },
+        { icon: "note", t: "Schoenfeld et al., 2014", s: "20 young women ate less and did an hour of cardio 3 times a week for 4 weeks. Those who trained before breakfast lost as much fat as those who ate first, no more",
+          ref: "Schoenfeld BJ, Aragon AA, Wilborn CD, Krieger JW, Sonmez GT. Body composition changes associated with fasted versus non-fasted aerobic exercise. Journal of the International Society of Sports Nutrition, 2014; 11: 54" },
+        { icon: "note", t: "Moro et al., 2016", s: "34 men who lifted weights ate 16:8 for 8 weeks, as much food as a group that ate normally. They lost fat and kept their muscle and strength",
+          ref: "Moro T, et al. Effects of eight weeks of time-restricted feeding (16/8) on basal metabolism, maximal strength, body composition, inflammation, and cardiovascular risk factors in resistance-trained males. Journal of Translational Medicine, 2016; 14: 290" },
+        { icon: "dumbbell", t: "Plan your sessions", s: "Put long or hard sessions in your eating hours. Short or easy ones, like a walk, are fine while you fast", ok: true },
       ] },
     ],
   },

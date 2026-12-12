@@ -43,7 +43,7 @@ const right = (x: any) => {
   if (x.value != null) return show(x.value) + (g.value?.progress?.unit === "kg" ? ` ${fmt.value.wu}` : "");
   return [x.durationS ? fmt.value.dur(x.durationS, true) : "", figures.dist(x) ? `${fmt.value.num(fmt.value.distNum(figures.dist(x)!), 1)} ${fmt.value.du}` : ""].filter(Boolean).join(" · ");
 };
-const open = (x: any) => { if (x.kind === "workout" && x.id) router.push(`/workouts/${x.id}`); else if (x.kind === "activity") router.push(`/activities/${x.id}`); else if (x.kind === "body") router.push("/body"); else if (x.kind === "fast") router.push("/fasting"); else return; emit("close"); };
+const open = (x: any) => { if (x.kind === "workout" && x.id) router.push(`/workouts/${x.id}`); else if (x.kind === "activity") router.push(`/activities/${x.id}`); else if (x.kind === "body") router.push("/body"); else if (x.kind === "fast") router.push(`/fasting/${x.id}`); else return; emit("close"); };
 const menu = computed(() => !g.value ? [] : [
   { label: "Edit", icon: "edit", run: () => emit("edit", g.value!) },
   { label: g.value.status === "archived" ? "Make active again" : "Archive", icon: "archive", run: () => emit("status", g.value!, g.value!.status === "archived" ? "active" : "archived") },

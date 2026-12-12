@@ -21,9 +21,10 @@ import StageBar from "./stats/StageBar.vue";
 // from, to: the session's time (ms); samples: its heart rate ([unix seconds, bpm]); avg, max: the ones kept with it, for
 // a session with no samples; sets: a workout's sets on the clock (setSpans) with their names, color their shade; kcal:
 // add the band's active calories; motion: an activity's band speed shown as a pace ("pace") or a speed, ownPace: the
-// activity has a pace of its own (its tile already says it, so no pace tile here)
+// activity has a pace of its own (its tile already says it, so no pace tile here); during: the words for its time in the
+// tiles and the zones' note when it is no workout or activity ("during the fast")
 const props = defineProps<{ from: number; to: number; samples: [number, number][]; avg?: number | null; max?: number | null;
-  sets?: (SetSpan & { name: string })[]; color?: string; kcal?: boolean; motion?: "pace" | "speed"; ownPace?: boolean }>();
+  sets?: (SetSpan & { name: string })[]; color?: string; kcal?: boolean; motion?: "pace" | "speed"; ownPace?: boolean; during?: string }>();
 const router = useRouter();
 const fmt = useFmt();
 const maxHr = useMaxHr();
@@ -101,7 +102,7 @@ const recovery = computed(() => (props.sets?.length ? restRecovery(props.samples
 type Tile = { key: string; icon: string; label: string; value: string; unit: string; sub: string; tone?: string };
 const tiles = computed(() => {
   const out: Tile[] = [], f = fmt.value;
-  if (avg.value != null) out.push({ key: "hr", icon: "heart", label: "Average", value: String(avg.value), unit: "bpm", sub: max.value == null ? "during the session" : min.value != null ? `range ${min.value}-${max.value}` : `up to ${max.value}` });
+  if (avg.value != null) out.push({ key: "hr", icon: "heart", label: "Average", value: String(avg.value), unit: "bpm", sub: max.value == null ? props.during ?? "during the session" : min.value != null ? `range ${min.value}-${max.value}` : `up to ${max.value}` });
   if (props.kcal && kcal.value > 0) out.push({ key: "kcal", icon: "flame", label: "Active calories", value: f.num(kcal.value, 0), unit: "kcal", sub: "during the workout" });
   const r = recovery.value;
   if (r) out.push({ key: "rec", icon: "heartDown", label: "Recovery", value: String(Math.abs(r.drop)), unit: "bpm",
@@ -112,8 +113,8 @@ const tiles = computed(() => {
       : { key: "spd", icon: "speed", label: "Average speed", value: f.num(fromM(mean(paced.value) * 3600, f.du), 1), unit: `${f.du}/h`, sub: "while moving" });
   const c = cadence.value;
   if (c) out.push({ key: "cad", icon: "cadence", label: "Average cadence", value: f.num(mean(c.pts), 0), unit: c.unit, sub: "while moving" });
-  if (hrv.value.length) out.push({ key: "hrv", icon: "wave", label: "HRV", value: f.num(mean(hrv.value), 0), unit: "ms", sub: "average during the session" });
-  if (breath.value.length) out.push({ key: "br", icon: "gauge", label: "Breathing", value: f.num(mean(breath.value), 0), unit: "br/min", sub: "average during the session" });
+  if (hrv.value.length) out.push({ key: "hrv", icon: "wave", label: "HRV", value: f.num(mean(hrv.value), 0), unit: "ms", sub: `average ${props.during ?? "during the session"}` });
+  if (breath.value.length) out.push({ key: "br", icon: "gauge", label: "Breathing", value: f.num(mean(breath.value), 0), unit: "br/min", sub: `average ${props.during ?? "during the session"}` });
   return out;
 });
 // where it all came from, under the title, in the same words as the activity's tiles ("From your watch")
@@ -158,7 +159,7 @@ const zones = computed(() => {
 const zoned = computed(() => zones.value.some((z) => z.min > 0));
 // under the bar, as Stats → Heart's day: how long the session was in a zone at all, and whether the readings also
 // cover time below the zones (a workout comes with its sets, an activity without)
-const zNote = computed(() => { const total = zones.value.reduce((t, z) => t + Math.round(z.min), 0); return zoneNote(total, props.sets ? "during this workout" : "during this activity", coveredMinutes(props.samples) - zones.value.reduce((t, z) => t + z.min, 0) > 1, maxHr.value!.bpm); });
+const zNote = computed(() => { const total = zones.value.reduce((t, z) => t + Math.round(z.min), 0); return zoneNote(total, props.during ?? (props.sets ? "during this workout" : "during this activity"), coveredMinutes(props.samples) - zones.value.reduce((t, z) => t + z.min, 0) > 1, maxHr.value!.bpm); });
 </script>
 
 <template>

@@ -20,6 +20,7 @@ import Menu from "../components/Menu.vue";
 import DatePicker from "../components/DatePicker.vue";
 import TimePicker from "../components/TimePicker.vue";
 import FastTimesSheet from "../components/FastTimesSheet.vue";
+import LearnButton from "../components/learn/LearnButton.vue";
 import { localYmd } from "../core/format";
 
 const router = useRouter();
@@ -101,7 +102,8 @@ async function del(f: Fast) {
   await delF.run(f.id);
   toast(f.endedAt ? "Fast deleted" : "Fast cancelled");
 }
-const runMenu = computed(() => (running.value ? menuFor(running.value) : []));
+// the running fast's own page: its heart rate so far, live
+const runMenu = computed(() => (running.value ? [{ label: "Heart rate and details", icon: "heart", run: () => router.push(`/fasting/${running.value!.id}`) }, ...menuFor(running.value)] : []));
 
 // this week, Monday or Sunday first as the person counts weeks
 const weekStart = computed(() => { const d = new Date(now.value); d.setHours(0, 0, 0, 0); const fd = s.value.firstDay; d.setDate(d.getDate() - ((d.getDay() - fd + 7) % 7)); return d.getTime(); });
@@ -119,7 +121,7 @@ await loaded(fasts);
     <div class="ph"><div><h1>Fasting</h1><div class="sub">{{ running ? `${fastPlanName(running.plan, running.targetH)} fast running` : `${thisWeek.length} fast${thisWeek.length === 1 ? "" : "s"} this week` }}</div></div></div>
 
     <div v-if="running" class="card fa-now">
-      <div class="fa-top"><div class="lbl grow"><span class="bi"><Icon name="clock" :size="15" /></span>{{ fastPlanName(running.plan, running.targetH) }} fast</div><Menu :items="runMenu" label="Fast options" /></div>
+      <div class="fa-top"><div class="lbl grow"><span class="bi"><Icon name="clock" :size="15" /></span>{{ fastPlanName(running.plan, running.targetH) }} fast</div><LearnButton topic="fasting" /><Menu :items="runMenu" label="Fast options" /></div>
       <span class="fa-ring" role="img" :aria-label="`${fmt.dur(sofar, true)} of ${running.targetH} hours`">
         <Ring aria-hidden="true" :pct="pct" :size="200" :stroke="12" />
         <span class="fa-in" aria-hidden="true"><b class="num">{{ hms(sofar) }}</b><small>{{ reached ? "Length reached" : `${Math.floor(pct * 100)}% of ${running.targetH} h` }}</small></span>
@@ -129,7 +131,7 @@ await loaded(fasts);
     </div>
 
     <div v-else class="card">
-      <div class="fld"><label>Window</label><ChoiceTiles v-model="plan" :options="PLAN_OPTS" label="Window" min="max(150px, calc(25% - 8px))" /></div>
+      <div class="fld"><div class="flbl fa-lh"><span class="grow">Window</span><LearnButton topic="fasting" /></div><ChoiceTiles v-model="plan" :options="PLAN_OPTS" label="Window" min="max(150px, calc(25% - 8px))" /></div>
       <div v-if="plan === CUSTOM_FAST" class="fld"><label>Hours without food</label><NumStep :value="customH" :min="FAST_MIN_H" :max="FAST_MAX_H" unit="h" label="Hours without food" @set="(v) => (customH = v)" /></div>
       <div class="fld"><label>Started</label><div class="seg"><button :class="{ on: !earlier }" @click="earlier = false">Now</button><button :class="{ on: earlier }" @click="earlier = true">Earlier</button></div>
         <div v-if="earlier" class="frow fa-at"><DatePicker v-model="startDay" title="Day" :max="today" /><TimePicker v-model="startTime" title="Start" /></div></div>
@@ -146,7 +148,7 @@ await loaded(fasts);
     <template v-if="past.length">
       <div class="sh"><h2>Past fasts</h2></div>
       <div class="card flush"><div class="list">
-        <div v-for="f in shown" :key="f.id" class="li">
+        <div v-for="f in shown" :key="f.id" class="li click" @click="router.push(`/fasting/${f.id}`)">
           <Ring :pct="fastSeconds(f) / (f.targetH * 3600)" :size="34" :stroke="4" :done="fastReached(f)" />
           <div class="grow fa-l"><div class="t">{{ fastPlanName(f.plan, f.targetH) }} fast</div><DotLine class="s" :parts="[fmt.date(f.endedAt, { weekday: 'short', day: 'numeric', month: 'short' }), span(f)]" /></div>
           <b class="num fa-nw">{{ fmt.dur(fastSeconds(f), true) }}</b>
@@ -162,6 +164,10 @@ await loaded(fasts);
 <style scoped>
 .fa-now { display: flex; flex-direction: column; align-items: center; gap: var(--hg); }
 .fa-top { display: flex; align-items: center; align-self: stretch; }
+/* the learn cap isn't the header's last item here: keep its 36px target clear of the ⋮ button's */
+.fa-top :deep(.learn) { margin-right: 0; }
+/* the window picker's label as a header row, the learn cap at its right */
+.fa-lh { display: flex; align-items: center; }
 .fa-ring { position: relative; display: grid; }
 .fa-in { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
 .fa-in b { font-size: 32px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.5px; }
