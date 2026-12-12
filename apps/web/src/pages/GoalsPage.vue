@@ -3,7 +3,7 @@
 // Active, achieved and archived; each with its progress, pace and trend.
 import { computed, nextTick, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { GROUPS, muscleName, toKg, toM, fromM, BODY_MEASURES, GOAL_DIRECTIONS, bodyMeasure, bodyGoalDirection, orderGoals, goalAutoTitle, GOAL_METRICS, type Goal, type GoalMetric, workdaysOf, weekdayOrder } from "@motus/shared";
+import { GROUPS, muscleName, toKg, toM, fromM, BODY_MEASURES, GOAL_DIRECTIONS, bodyMeasure, bodyGoalDirection, orderGoals, goalAutoTitle, goalTypes, typesName, GOAL_METRICS, type Goal, type GoalMetric, workdaysOf, weekdayOrder } from "@motus/shared";
 import { useGoals, useGoalMetrics, useRoutines, useExercises, useActivityTypes, useChange, useBody, useSettings, saveSettings, loaded } from "../api/queries";
 import { api } from "../api/client";
 import { invalidate } from "../api/live";
@@ -45,7 +45,7 @@ const SCOPE_HINT: Record<string, string> = { general: "Total minutes or weight l
   muscle: "Working sets, sessions", activity: "How often, how far, steps", body: "Weight and measurements" };
 // under the tiles, once one is picked: what that kind of goal counts
 const SCOPE_HELP: Record<string, string> = {
-  activity: "How often you train, or how far and how long you go. Count gym workouts, walks, runs, rides… all together or one kind, e.g. 3 sessions a week, or 30 km of walking a month.",
+  activity: "How often you train, or how far and how long you go. Count gym workouts, walks, runs, rides… all together or only the ones you pick, e.g. 3 sessions a week, or 30 km of walking and running a month.",
   general: "Everything you do added up, whatever it was: the minutes of all your workouts and activities, or the total weight you lift (weight × reps over all sets), e.g. 150 active minutes a week.",
   routine: "One of your routines: how often you do it, finishing it within a time, or the volume in one session.",
   exercise: "One exercise: a heavier lift, a higher one-rep max, more reps, or doing it more often.",
@@ -54,12 +54,13 @@ const SCOPE_HELP: Record<string, string> = {
 };
 const SCOPE_TILES = SCOPES.map(([value, label, icon]) => ({ value, label, icon, hint: SCOPE_HINT[value] }));
 const GROUP_OPTS = GROUPS.map((g) => ({ value: g.id, label: g.name, hint: g.muscles.length > 1 ? g.muscles.map(muscleName).join(", ") : undefined }));
-// sessions can count gym workouts too ("workout"), and with nothing picked, everything; the other measures are activities only
+// several can be ticked (walks, runs and hikes together); sessions can count gym workouts too ("workout"), and with nothing
+// ticked, everything; the other measures are activities only
 const NEW_TYPE = "__new";
 const activityOpts = computed(() => [
-  ...(f.value.metric === "sessions" ? [{ value: null, label: "Everything", hint: "Gym workouts and every activity" }, { value: "workout", label: "Gym workouts", hint: "Workouts logged in Motus" }] : [{ value: null, label: "Any activity" }]),
+  ...(f.value.metric === "sessions" ? [{ value: null, label: "Everything", hint: "Gym workouts and every activity", alone: true }, { value: "workout", label: "Gym workouts", hint: "Workouts logged in Motus" }] : [{ value: null, label: "Any activity", alone: true }]),
   ...(types.data.value ?? []).filter((t: any) => f.value.metric !== "activity_distance" || t.hasDistance).map((t: any) => ({ value: t.slug, label: t.name })),
-  { value: NEW_TYPE, label: "New activity type…" },
+  { value: NEW_TYPE, label: "New activity type…", alone: true },
 ]);
 // filters: status always; the "About" row only lists kinds you have goals of, and only once there are two or more
 const STATUS = computed(() => (["active", "achieved", "archived"] as const).map((k) => ({ value: k, label: k[0]!.toUpperCase() + k.slice(1), count: counts.value[k] })));
@@ -93,12 +94,25 @@ let filling = false;
 watch(() => route.query.new, (v) => { if (v === "1") { closeForm(); creating.value = true; } });
 const blank = () => ({ scope: "activity", metric: "sessions", scopeId: null, target: null, period: "week", when: "week", days: [] as number[], deadline: "", title: "", body: "weight", side: "l", dir: null as null | ">=" | "<=" });
 const f = ref<any>(blank());
-watch(() => f.value.scopeId, async (v) => { if (f.value.scope === "activity" && v === NEW_TYPE) f.value.scopeId = await newActivityType(); });
+// what an activity goal counts, as the list the picker ticks (kept in scopeId joined by commas, goalTypes); a new type is
+// added to the ones already ticked
+const actTypes = computed<string[]>({
+  get: () => goalTypes(f.value.scopeId),
+  set: async (v) => {
+    if (v.includes(NEW_TYPE)) { const slug = await newActivityType(); v = slug ? [...actTypes.value, slug] : actTypes.value; }
+    f.value.scopeId = v.join(",") || null;
+  },
+});
 const pickEx = ref(false);
 const scopeMetrics = computed(() => (metrics.data.value ?? []).filter((m: any) => m.scope === f.value.scope && (!m.hidden || m.metric === editMetric.value)));
 const metric = computed<any>(() => (metrics.data.value ?? []).find((m: any) => m.metric === f.value.metric));
 watch(() => f.value.scope, () => { if (filling) return; f.value.metric = scopeMetrics.value[0]?.metric; f.value.scopeId = null; f.value.when = scopeMetrics.value[0]?.periodic ? "week" : "once"; });
-watch(() => f.value.metric, () => { if (filling) return; f.value.when = metric.value?.periodic ? (f.value.when === "once" ? "week" : f.value.when) : "once"; });
+watch(() => f.value.metric, () => {
+  if (filling) return;
+  f.value.when = metric.value?.periodic ? (f.value.when === "once" ? "week" : f.value.when) : "once";
+  // what the new measure can't count goes (gym workouts have no distance or time of their own, some types no distance)
+  if (f.value.scope === "activity") actTypes.value = actTypes.value.filter((t) => activityOpts.value.some((o) => o.value === t));
+});
 // how often: by the day (every day, workdays, chosen days), the week, the month, or once in total
 const WHEN = [{ value: "day", label: "Every day" }, { value: "workdays", label: "Workdays" }, { value: "days", label: "Chosen days" },
   { value: "week", label: "Every week" }, { value: "month", label: "Every month" }, { value: "once", label: "Once, in total" }];
@@ -134,7 +148,10 @@ const scopeName = computed(() => {
   if (v.scope === "routine") return routines.data.value?.find((r) => r.id === v.scopeId)?.name ?? "";
   if (v.scope === "exercise") return exercises.data.value?.find((e) => e.id === v.scopeId)?.name ?? "";
   if (v.scope === "muscle") return GROUPS.find((g) => g.id === v.scopeId)?.name ?? "";
-  if (v.scope === "activity") return v.scopeId === "workout" ? "Gym workouts" : v.scopeId ? (types.data.value ?? []).find((t: any) => t.slug === v.scopeId)?.name ?? v.scopeId : v.metric === "sessions" ? "" : "Any activity";
+  if (v.scope === "activity") {
+    const ts = goalTypes(v.scopeId);
+    return ts.length ? typesName(ts.map((t) => (t === "workout" ? "Gym workouts" : (types.data.value ?? []).find((x: any) => x.slug === t)?.name ?? t))) : v.metric === "sessions" ? "" : "Any activity";
+  }
   if (v.scope === "body") return bm.value.name;
   return "";
 });
@@ -230,10 +247,11 @@ await loaded(goals, metrics, routines, exercises, types, body);
       <div v-if="f.scope === 'routine'" class="fld"><label>Routine</label><AppSelect v-model="f.scopeId" :options="(routines.data.value ?? []).map((r) => ({ value: r.id, label: r.name }))" placeholder="Choose a routine" title="Routine" /></div>
       <div v-if="f.scope === 'exercise'" class="fld"><label>Exercise</label><button type="button" class="fpick" @click="pickEx = true"><span class="v" :class="{ unset: !scopeName }">{{ scopeName || "Choose an exercise" }}</span><Icon name="right" :size="16" /></button></div>
       <div v-if="f.scope === 'muscle'" class="fld"><label>Muscle group</label><AppSelect v-model="f.scopeId" :options="GROUP_OPTS" placeholder="Choose a muscle group" title="Muscle group" /></div>
-      <div v-if="f.scope === 'activity'" class="fld"><label>What counts</label><AppSelect v-model="f.scopeId" :options="activityOpts" title="Activity" /></div>
+      <div v-if="f.scope === 'activity' && f.metric !== 'steps_avg'" class="fld"><label>What counts</label><AppSelect v-model="actTypes" :options="activityOpts" multiple title="What counts" /></div>
       <div v-if="f.scope === 'body' && BODY.length > 1" class="fld"><label>Measure</label><AppSelect v-model="f.body" :options="BODY.map((c) => ({ value: c.key, label: c.name }))" title="Measure" />
         <div v-if="bodyPaired" class="seg block"><button :class="{ on: f.side === 'l' }" @click="f.side = 'l'">Left</button><button :class="{ on: f.side === 'r' }" @click="f.side = 'r'">Right</button></div></div>
-      <div v-if="f.scope !== 'body'" class="fld"><label>Measure by</label><AppSelect v-model="f.metric" :options="scopeMetrics.map((m: any) => ({ value: m.metric, label: m.name }))" title="Measure by" /></div>
+      <div v-if="f.scope !== 'body'" class="fld"><label>Measure by</label><AppSelect v-model="f.metric" :options="scopeMetrics.map((m: any) => ({ value: m.metric, label: m.name }))" title="Measure by" />
+        <div v-if="f.metric === 'steps_avg'" class="tiny fhelp">Every step of the day counts, whatever you were doing: walks, runs, hikes and the rest.</div></div>
       <div v-if="f.scope === 'body'" class="fld"><label>Direction</label><div class="seg block"><button v-for="d in GOAL_DIRECTIONS" :key="d.value" :class="{ on: dirShown === d.value }" @click="f.dir = d.value">{{ d.label }}</button></div></div>
       <div class="frow">
         <div class="fld"><label>Target ({{ f.scope === "body" ? bodyUnitShown : unit }})</label><input v-model.number="f.target" type="number" inputmode="decimal" step="any" />

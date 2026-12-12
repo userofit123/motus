@@ -2,7 +2,7 @@
 // when it was reached. Worked out on request from the logged data, never stored: deleting a workout moves them too.
 // Weeks follow the app's calendar (tz = its getTimezoneOffset()), not the server's, so the server and the copy on a
 // device agree.
-import { ACHIEVEMENTS, achievementName, achievementTarget, daysIntoWeek, LIFTED_SQL, type Settings } from "@motus/shared";
+import { ACHIEVEMENTS, achievementName, achievementTarget, daysIntoWeek, goalTypes, LIFTED_SQL, type Settings } from "@motus/shared";
 import type { Sql } from "../db";
 import { findRecords } from "./workouts";
 import { walk } from "./programs";
@@ -20,8 +20,8 @@ const nextWeek = (w: string) => new Date(new Date(w + "T12:00:00Z").getTime() + 
 const prevWeek = (w: string) => new Date(new Date(w + "T12:00:00Z").getTime() - 7 * DAY).toISOString().slice(0, 10);
 
 /**
- * The weekly target the streak follows: the first weekly sessions goal on Home (what counts: everything, gym workouts or
- * one activity type), else the oldest active one. There is no fixed target any more: with no such goal there is no streak.
+ * The weekly target the streak follows: the first weekly sessions goal on Home (what counts: everything, or gym workouts and
+ * activity types in any mix), else the oldest active one. There is no fixed target any more: with no such goal there is no streak.
  */
 async function weeklyTarget(q: Sql, s: Settings): Promise<{ target: number; what: string | null } | null> {
   const ids = (s.home.goals ?? []).map((x) => x.id);
@@ -35,9 +35,10 @@ async function targetWeeks(q: Sql, s: Settings, tzMin: number): Promise<Map<stri
   const wt = await weeklyTarget(q, s);
   if (!wt) return new Map();
   const { target: goal, what } = wt;
+  // what counts, as the goal counts it (goalTypes): null everything, else gym workouts ("workout") and/or activity types
   const { rows } = await q.query(`SELECT started_at FROM (
-      SELECT started_at FROM workouts WHERE status = 'completed' AND ($1::text IS NULL OR $1 = 'workout')
-      UNION ALL SELECT started_at FROM activities WHERE $1::text IS NULL OR ($1 <> 'workout' AND type = $1)) x ORDER BY started_at`, [what]);
+      SELECT started_at FROM workouts WHERE status = 'completed' AND ($1::text[] IS NULL OR 'workout' = ANY($1::text[]))
+      UNION ALL SELECT started_at FROM activities WHERE $1::text[] IS NULL OR type = ANY($1::text[])) x ORDER BY started_at`, [what == null ? null : goalTypes(what)]);
   const n = new Map<string, number>(), met = new Map<string, string>();
   for (const r of rows) {
     const k = weekIn(r.started_at, tzMin, s.firstDay);

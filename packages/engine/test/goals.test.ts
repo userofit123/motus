@@ -354,3 +354,68 @@ describe("activity distance goals", () => {
     expect((await goal(stretch)).progress.current).toBe(0);
   });
 });
+
+describe("activity goals counting several types", () => {
+  // a person of their own, so nothing logged by the tests above counts
+  let P: string;
+  const as = async (method: string, path: string, body?: unknown) => {
+    const r = await eng.handle({ method, path, body, userId: P });
+    if (r.status !== 200) throw Object.assign(new Error(`${method} ${path} → ${r.status} ${JSON.stringify(r.body)}`), { status: r.status });
+    return r.body as any;
+  };
+  const get = (id: string) => as("GET", `/goals/${id}`);
+  beforeAll(async () => {
+    P = uuidv7();
+    await eng.db.admin.query("INSERT INTO users (id, username) VALUES ($1, 'multi')", [P]);
+    const at = new Date(Date.now() - 60000).toISOString();
+    await as("POST", "/activities", { type: "walk", startedAt: at, durationS: 1200, distanceM: 2000, source: "manual" });
+    await as("POST", "/activities", { type: "run", startedAt: at, durationS: 600, distanceM: 3000, source: "manual" });
+    await as("POST", "/activities", { type: "hike", startedAt: at, durationS: 1800, distanceM: 4000, source: "manual" });
+    await as("POST", "/activities", { type: "yoga", startedAt: at, durationS: 900, source: "manual" });
+    await as("POST", "/workouts/log", { startedAt: at, durationS: 60, exercises: [], name: "Gym" });
+  });
+
+  it("adds up time, distance and sessions over every chosen type, and only those", async () => {
+    const mins = (await as("POST", "/goals", { metric: "activity_minutes", scopeId: "walk,run,hike", target: 30, period: "day" })).id;
+    expect((await get(mins)).progress).toMatchObject({ current: 60, done: true });
+    const km = (await as("POST", "/goals", { metric: "activity_distance", scopeId: "walk,hike", target: 10, period: "week" })).id;
+    expect((await get(km)).progress.current).toBe(6);
+    const sessions = (await as("POST", "/goals", { metric: "sessions", scopeId: "run,yoga", target: 3, period: "week" })).id;
+    expect((await get(sessions)).progress.current).toBe(2);
+    // gym workouts can be counted along with activities
+    const mixed = (await as("POST", "/goals", { metric: "sessions", scopeId: "workout,walk", target: 3, period: "week" })).id;
+    expect((await get(mixed)).progress.current).toBe(2);
+    // what went in lists exactly what counted
+    const d = await as("GET", `/goals/${mixed}/detail`);
+    expect(d.log.map((x: any) => x.kind === "workout" ? "workout" : x.type).sort()).toEqual(["walk", "workout"]);
+    expect((await as("GET", `/goals/${km}/detail`)).log.map((x: any) => x.type).sort()).toEqual(["hike", "walk"]);
+  });
+
+  it("names every chosen type in the goal's title", async () => {
+    const { id } = await as("POST", "/goals", { metric: "activity_minutes", scopeId: "walk,run,hike", target: 30, period: "day" });
+    expect((await get(id)).title).toBe("Walk, run or hike 30 min a day");
+    const gym = (await as("POST", "/goals", { metric: "sessions", scopeId: "workout,run", target: 3, period: "week" })).id;
+    expect((await get(gym)).title).toBe("Gym workouts or run 3 times a week");
+  });
+
+  it("keeps a goal with one type as it was, and each type once", async () => {
+    const one = (await as("POST", "/goals", { metric: "activity_minutes", scopeId: "walk", target: 20, period: "day" })).id;
+    expect(await get(one)).toMatchObject({ scopeId: "walk", title: "Walk 20 min a day", progress: { current: 20 } });
+    const twice = (await as("POST", "/goals", { metric: "activity_minutes", scopeId: "walk,walk,run", target: 20, period: "day" })).id;
+    expect(await get(twice)).toMatchObject({ scopeId: "walk,run", progress: { current: 30 } });
+  });
+
+  it("refuses an unknown type among them, and gym workouts for anything but sessions", async () => {
+    await expect(as("POST", "/goals", { metric: "activity_minutes", scopeId: "walk,nonsense", target: 30, period: "day" })).rejects.toMatchObject({ status: 400 });
+    await expect(as("POST", "/goals", { metric: "activity_distance", scopeId: "walk,workout", target: 5, period: "week" })).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("follows the chosen types for the weekly streak too", async () => {
+    const { id } = await as("POST", "/goals", { metric: "sessions", scopeId: "walk,hike", target: 2, period: "week" });
+    await as("PUT", "/settings", { home: { goals: [{ id, streak: true }] } });
+    expect((await as("GET", "/achievements")).find((a: any) => a.id === "streak").value).toBe(1);
+    // the same goal on walks alone isn't reached this week
+    await as("PUT", `/goals/${id}`, { scopeId: "walk" });
+    expect((await as("GET", "/achievements")).find((a: any) => a.id === "streak").value).toBe(0);
+  });
+});

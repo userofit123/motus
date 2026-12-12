@@ -2,7 +2,7 @@
 // Progress is worked out from the data each time, so editing a past workout moves the goal too.
 // Weeks, months and days follow the app's calendar (tz = its getTimezoneOffset(), as for /home and /achievements), not
 // the process's: the server runs in UTC and the copy on a device in the person's zone, and both must agree.
-import { e1rm, GROUPS, LIFTED_SQL, MUSCLE_SETS_SQL, bodyMeasure, bodyUnit, bodyGoalDirection, goalDaysOf, orderGoals, goalAutoTitle, GOAL_METRICS, MIN_NIGHT_H, duration, type Goal, type GoalProgress, type Settings } from "@motus/shared";
+import { e1rm, GROUPS, LIFTED_SQL, MUSCLE_SETS_SQL, bodyMeasure, bodyUnit, bodyGoalDirection, goalDaysOf, orderGoals, goalAutoTitle, goalTypes, typesName, GOAL_METRICS, MIN_NIGHT_H, duration, type Goal, type GoalProgress, type Settings } from "@motus/shared";
 import type { Router, Ctx } from "../router";
 import type { Sql } from "../db";
 import { camel, id, str, numOrNull, oneOf, dateStr, startOfDay, tzOf, visible } from "../util";
@@ -49,6 +49,8 @@ function windowOf(g: Goal, now: Date, s: Settings, tzMin: number, offset = 0): W
 
 async function valueFor(q: Sql, g: Goal, w: Window, s: Settings, now: Date, tzMin: number): Promise<number> {
   const P = [w.from, w.to];
+  // an activity goal's types, null for every one ($3::text[] below)
+  const types = goalTypes(g.scopeId).filter((t) => t !== "workout"), anyType = g.scopeId ? types : null;
   const one = async (sql: string, params: unknown[]) => Number((await q.query(sql, params)).rows[0]?.v ?? 0);
   const done = "w.status = 'completed' AND w.started_at >= $1 AND w.started_at < $2";
   switch (g.metric) {
@@ -88,15 +90,15 @@ async function valueFor(q: Sql, g: Goal, w: Window, s: Settings, now: Date, tzMi
     }
     // only where the type tracks distance, as the app shows it (activityDistance in @motus/shared): a time only type's
     // number left from before its type changed doesn't count
-    case "activity_distance": return (await one(`SELECT coalesce(sum(distance_m),0) v FROM activities a WHERE started_at >= $1 AND started_at < $2 AND ($3::text IS NULL OR type = $3)
-      AND (a.source = 'health_connect' OR a.route IS NOT NULL OR NOT EXISTS (SELECT 1 FROM activity_types t WHERE t.slug = a.type AND NOT t.has_distance AND NOT t.has_gps))`, [...P, g.scopeId])) / 1000;
+    case "activity_distance": return (await one(`SELECT coalesce(sum(distance_m),0) v FROM activities a WHERE started_at >= $1 AND started_at < $2 AND ($3::text[] IS NULL OR type = ANY($3::text[]))
+      AND (a.source = 'health_connect' OR a.route IS NOT NULL OR NOT EXISTS (SELECT 1 FROM activity_types t WHERE t.slug = a.type AND NOT t.has_distance AND NOT t.has_gps))`, [...P, anyType])) / 1000;
     case "sessions": {
-      const w = g.scopeId === null || g.scopeId === "workout" ? await one(`SELECT count(*) v FROM workouts w WHERE ${done}`, P) : 0;
-      const a = g.scopeId === "workout" ? 0 : await one(`SELECT count(*) v FROM activities WHERE started_at >= $1 AND started_at < $2 AND ($3::text IS NULL OR type = $3)`, [...P, g.scopeId]);
+      const w = !g.scopeId || goalTypes(g.scopeId).includes("workout") ? await one(`SELECT count(*) v FROM workouts w WHERE ${done}`, P) : 0;
+      const a = g.scopeId && !types.length ? 0 : await one(`SELECT count(*) v FROM activities WHERE started_at >= $1 AND started_at < $2 AND ($3::text[] IS NULL OR type = ANY($3::text[]))`, [...P, anyType]);
       return w + a;
     }
-    case "activity_count": return one(`SELECT count(*) v FROM activities WHERE started_at >= $1 AND started_at < $2 AND ($3::text IS NULL OR type = $3)`, [...P, g.scopeId]);
-    case "activity_minutes": return (await one(`SELECT coalesce(sum(duration_s),0) v FROM activities WHERE started_at >= $1 AND started_at < $2 AND ($3::text IS NULL OR type = $3)`, [...P, g.scopeId])) / 60;
+    case "activity_count": return one(`SELECT count(*) v FROM activities WHERE started_at >= $1 AND started_at < $2 AND ($3::text[] IS NULL OR type = ANY($3::text[]))`, [...P, anyType]);
+    case "activity_minutes": return (await one(`SELECT coalesce(sum(duration_s),0) v FROM activities WHERE started_at >= $1 AND started_at < $2 AND ($3::text[] IS NULL OR type = ANY($3::text[]))`, [...P, anyType])) / 60;
     // steps are kept by calendar day, so they take the window's days rather than its instants; days with none don't count
     case "steps_avg": { const days = await stepsByDay(q, w.fromDay, w.toDay, tzMin); return days.length ? days.reduce((t, d) => t + d.value, 0) / days.length : 0; }
     // sleep is filed under the day woken up on; days without it don't count, as for steps, nor do naps and partial
@@ -194,10 +196,11 @@ async function goalLog(q: Sql, g: Goal, w: Window, tzMin: number): Promise<{ kin
   const wk = async (extra = "", params: unknown[] = []) => (await q.query(
     `SELECT w.id, w.name, w.started_at, extract(epoch FROM w.ended_at - w.started_at) - w.paused_s AS dur FROM workouts w WHERE ${done} ${extra} ORDER BY w.started_at DESC LIMIT 60`, [...P, ...params]))
     .rows.map((r: any) => ({ kind: "workout", id: r.id, name: r.name, at: r.started_at, durationS: r.dur == null ? null : Math.round(Number(r.dur)) }));
-  const acts = async (type: string | null) => (await q.query(
-    `SELECT id, type, name, started_at, duration_s, distance_m, source, route IS NOT NULL AS has_route FROM activities WHERE started_at >= $1 AND started_at < $2 AND ($3::text IS NULL OR type = $3) ORDER BY started_at DESC LIMIT 60`, [...P, type]))
+  const acts = async (types: string[] | null) => (await q.query(
+    `SELECT id, type, name, started_at, duration_s, distance_m, source, route IS NOT NULL AS has_route FROM activities WHERE started_at >= $1 AND started_at < $2 AND ($3::text[] IS NULL OR type = ANY($3::text[])) ORDER BY started_at DESC LIMIT 60`, [...P, types]))
     .rows.map((r: any) => ({ kind: "activity", id: r.id, name: r.name ?? "", type: r.type, at: r.started_at, durationS: r.duration_s, distanceM: r.distance_m == null ? null : Number(r.distance_m), source: r.source, hasRoute: r.has_route }));
   const both = (a: any[], b: any[]) => [...a, ...b].sort((x, y) => String(y.at).localeCompare(String(x.at))).slice(0, 60);
+  const chosen = goalTypes(g.scopeId), types = chosen.filter((t) => t !== "workout");
   switch (g.metric) {
     case "workouts": case "volume": return wk();
     case "active_minutes": return both(await wk(), await acts(null));
@@ -207,8 +210,8 @@ async function goalLog(q: Sql, g: Goal, w: Window, tzMin: number): Promise<{ kin
       return wk(`AND EXISTS (SELECT 1 FROM workout_exercises we JOIN exercises e ON e.id = we.exercise_id WHERE we.workout_id = w.id AND we.status <> 'skipped'
         AND (e.primary_muscles && $3::text[] OR e.secondary_muscles && $3::text[]))`, [muscles]);
     }
-    case "sessions": return g.scopeId === "workout" ? wk() : g.scopeId === null ? both(await wk(), await acts(null)) : acts(g.scopeId);
-    case "activity_distance": case "activity_count": case "activity_minutes": return acts(g.scopeId);
+    case "sessions": return !chosen.length ? both(await wk(), await acts(null)) : !types.length ? wk() : chosen.includes("workout") ? both(await wk(), await acts(types)) : acts(types);
+    case "activity_distance": case "activity_count": case "activity_minutes": return acts(chosen.length ? types : null);
     case "max_weight": case "e1rm": case "max_reps": case "max_duration": case "exercise_count":
       return (await exerciseSessions(q, g.scopeId!, 60)).filter((x) => x.startedAt >= w.from && x.startedAt < w.to).map((x) => ({
         kind: "workout", id: x.workoutId, name: x.workoutName, at: x.startedAt,
@@ -249,7 +252,8 @@ async function stillReached(q: Sql, g: Goal): Promise<boolean> {
  * activity's name as it is now and in your units. title is the one to show: the name, else the summary.
  */
 export async function withTitles(q: Sql, s: Settings, rows: Goal[]): Promise<Goal[]> {
-  const ids = (scope: string) => [...new Set(rows.filter((g) => g.scope === scope && g.scopeId).map((g) => g.scopeId!))];
+  // an activity goal may count several types (goalTypes), each looked up by itself
+  const ids = (scope: string) => [...new Set(rows.filter((g) => g.scope === scope && g.scopeId).flatMap((g) => (scope === "activity" ? goalTypes(g.scopeId) : [g.scopeId!])))];
   const names = new Map<string, string>();
   const look = async (scope: string, sql: string) => {
     const list = ids(scope);
@@ -258,9 +262,13 @@ export async function withTitles(q: Sql, s: Settings, rows: Goal[]): Promise<Goa
   await look("routine", "SELECT id::text AS id, name FROM routines WHERE id::text = ANY($1::text[])");
   await look("exercise", "SELECT id::text AS id, name FROM exercises WHERE id::text = ANY($1::text[])");
   await look("activity", "SELECT slug AS id, name FROM activity_types WHERE slug = ANY($1::text[])");
+  // gym workouts alone have no name of their own ("3 workouts a week"); among activities they are "Gym workouts"
+  const typeName = (t: string, alone: boolean) => (t === "workout" ? (alone ? undefined : "Gym workouts") : names.get(`activity:${t}`) ?? t);
   for (const g of rows) {
+    const ts = g.scope === "activity" ? goalTypes(g.scopeId) : [];
     const name = g.scope === "muscle" ? GROUPS.find((x) => x.id === g.scopeId)?.name : g.scope === "body" ? undefined
-      : names.get(`${g.scope}:${g.scopeId}`) ?? (g.scope === "activity" && g.scopeId !== "workout" ? g.scopeId : undefined);
+      : g.scope === "activity" ? (ts.length ? typesName(ts.map((t) => typeName(t, ts.length === 1) ?? "").filter(Boolean)) || undefined : undefined)
+      : names.get(`${g.scope}:${g.scopeId}`);
     g.name = (g.title ?? "").trim();
     g.summary = goalAutoTitle({ ...g, target: Number(g.target) }, { name, units: s.units, firstDay: s.firstDay });
     g.title = g.name || g.summary;
@@ -305,7 +313,9 @@ async function goalFields(ctx: Ctx, b: Record<string, unknown>, prev?: Goal) {
   if (target == null || target <= 0) throw bad("Set a target");
   const raw = has("scopeId") ? b.scopeId : prev!.scopeId;
   // general goals (sleep among them) and daily steps point at nothing: a reference left from the kind it was before is dropped, not kept hidden
-  const scopeId = raw && m.metric !== "body_weight" && m.scope !== "general" && m.metric !== "steps_avg" ? str(raw, 80) : null;
+  let scopeId = raw && m.metric !== "body_weight" && m.scope !== "general" && m.metric !== "steps_avg" ? str(raw, m.scope === "activity" ? 2000 : 80) : null;
+  // several activity types are kept once each, joined by commas (goalTypes)
+  if (m.scope === "activity" && scopeId) scopeId = [...new Set(scopeId.split(",").map((t) => t.trim()).filter(Boolean))].join(",") || null;
   if (["routine", "exercise", "muscle"].includes(m.scope) && !scopeId) throw bad(`Pick the ${m.scope === "muscle" ? "muscle group" : m.scope}`);
   if (m.metric === "body_metric" && (!bodyMeasure(scopeId ?? "") || scopeId === "weight")) throw bad("Pick what to measure");
   if (!prev || scopeId !== prev.scopeId || m.scope !== prev.scope) {
@@ -313,13 +323,14 @@ async function goalFields(ctx: Ctx, b: Record<string, unknown>, prev?: Goal) {
     if (m.scope === "routine") await visible(ctx.q, "routines", id(scopeId), "routine");
     if (m.scope === "exercise") await visible(ctx.q, "exercises", id(scopeId), "exercise");
   }
-  // an activity goal counts everything (null), gym workouts ("workout", only as sessions) or one of this person's activity
-  // types; a change of measure counts too, as "workout" has no distance or time of its own
+  // an activity goal counts everything (null), or gym workouts ("workout", only as sessions) and/or some of this person's
+  // activity types; a change of measure counts too, as "workout" has no distance or time of its own
   if (m.scope === "activity" && scopeId && (!prev || scopeId !== prev.scopeId || m.scope !== prev.scope || m.metric !== prev.metric)) {
-    if (scopeId === "workout") { if (m.metric !== "sessions") throw bad("Pick an activity"); }
-    else {
+    const ts = goalTypes(scopeId), types = ts.filter((t) => t !== "workout");
+    if (ts.length > types.length && m.metric !== "sessions") throw bad("Pick an activity");
+    if (types.length) {
       await ensureTypes(ctx);
-      if (!(await ctx.q.query("SELECT 1 FROM activity_types WHERE slug = $1", [scopeId])).rows.length) throw bad("Pick an activity");
+      if ((await ctx.q.query("SELECT slug FROM activity_types WHERE slug = ANY($1::text[])", [types])).rows.length !== types.length) throw bad("Pick an activity");
     }
   }
   // only a body goal's direction is the person's choice (someone may want a bigger or a smaller waist); the others are fixed by what they measure

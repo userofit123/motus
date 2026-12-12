@@ -24,7 +24,7 @@ export const GOAL_METRICS: GoalMetric[] = [
   { scope: "exercise", metric: "exercise_count", name: "Times done", unit: "times", periodic: true },
   { scope: "muscle", metric: "muscle_sets", name: "Working sets", unit: "sets", periodic: true },
   { scope: "muscle", metric: "muscle_sessions", name: "Sessions training it", unit: "times", periodic: true },
-  // sessions: scopeId null = workouts and every activity, "workout" = gym workouts, else one activity type
+  // sessions: scopeId null = workouts and every activity, else what counts (goalTypes): gym workouts ("workout") and/or activity types
   { scope: "activity", metric: "sessions", name: "Sessions", unit: "sessions", periodic: true },
   { scope: "activity", metric: "activity_distance", name: "Distance", unit: "km", periodic: true },
   { scope: "activity", metric: "activity_count", name: "Number of sessions", unit: "times", periodic: true, hidden: true },
@@ -36,6 +36,16 @@ export const GOAL_METRICS: GoalMetric[] = [
   { scope: "body", metric: "body_weight", name: "Body weight", unit: "kg", periodic: false },
   { scope: "body", metric: "body_metric", name: "Measurement", unit: "cm", periodic: false },
 ];
+
+/** What an activity goal counts, from its scopeId: nothing for everything, else one or more activity types ("workout" is gym
+ *  workouts). Several are kept joined by commas ("walk,run,hike"; a type's slug never holds one), so a goal made with a single
+ *  type reads the same as before. */
+export const goalTypes = (scopeId: string | null | undefined): string[] => (scopeId ? scopeId.split(",") : []);
+/** Several kinds named as one, for a goal's title: "Walk, run or hike" (after the first, names read on in lower case) */
+export const typesName = (names: string[]) => {
+  const n = names.map((x, i) => (i ? x.toLowerCase() : x));
+  return n.length > 1 ? `${n.slice(0, -1).join(", ")} or ${n[n.length - 1]}` : n[0] ?? "";
+};
 
 /** What a goal's automatic title needs besides the goal: the name of what it is about (routine, exercise, muscle group,
  *  activity type or body measure; none for "everything"), your units, and the first day of the week for chosen days. */
@@ -87,6 +97,7 @@ export function goalAutoTitle(g: TitleGoal, o: GoalTitleOpts = {}): string {
     case "muscle_sessions": return `Train ${n ? n.toLowerCase() : "it"} ${times(t)}${per}`;
     // everything counts as sessions, gym workouts as workouts, one kind of activity by its name ("Walk 3 times a week")
     case "sessions": case "activity_count":
+      // gym workouts alone; mixed with activities they are named with them ("Gym workouts or run 3 times a week")
       if (g.scopeId === "workout") return `${num(t, 1)} workout${t === 1 ? "" : "s"}${per}`;
       return g.scopeId && n ? lead(`${times(t)}${per}`) : `${num(t, 1)} session${t === 1 ? "" : "s"}${per}`;
     case "activity_distance": return lead(`${num(fromM(t * 1000, du), 1)} ${du}${per}`);
