@@ -145,7 +145,8 @@ export function fastStreak(fasts: Fast[], now: number, s?: FastSchedule): number
 
 /** The last `days` days (28: 4 weeks): hours fasted each day (a fast over midnight counts on both days, a running one up
  *  to now), and over the fasts that ended in them the average length, how many reached it, and the average hunger and
- *  energy of those that say how they felt, with how many did (hungerN, energyN). */
+ *  energy of those that say how they felt, with how many did (hungerN, energyN) and the lowest and highest given
+ *  (hungerLo, hungerHi, energyLo, energyHi; null when none did). */
 export function fastTrends(fasts: Fast[], now: number, days = 28) {
   const first = midnight(now); first.setDate(first.getDate() - (days - 1));
   const perDay: { day: string; date: Date; h: number }[] = [];
@@ -157,12 +158,13 @@ export function fastTrends(fasts: Fast[], now: number, days = 28) {
   }
   const ended = fasts.filter((f) => f.endedAt && Date.parse(f.endedAt) >= first.getTime());
   const avg = (xs: number[]) => (xs.length ? xs.reduce((t, x) => t + x, 0) / xs.length : null);
+  const lo = (xs: number[]) => (xs.length ? Math.min(...xs) : null), hi = (xs: number[]) => (xs.length ? Math.max(...xs) : null);
   const hunger = ended.flatMap((f) => (f.hunger ? [f.hunger] : [])), energy = ended.flatMap((f) => (f.energy ? [f.energy] : []));
   return {
     perDay, count: ended.length,
     avgH: avg(ended.map((f) => fastSeconds(f) / 3600)),
     reached: ended.filter((f) => fastReached(f)).length,
-    hunger: avg(hunger), hungerN: hunger.length,
-    energy: avg(energy), energyN: energy.length,
+    hunger: avg(hunger), hungerN: hunger.length, hungerLo: lo(hunger), hungerHi: hi(hunger),
+    energy: avg(energy), energyN: energy.length, energyLo: lo(energy), energyHi: hi(energy),
   };
 }

@@ -84,6 +84,7 @@ describe("fasting schedule", () => {
     const t = fastTrends(fs, at(12, 18), 2);
     expect(t.perDay.map((d) => d.h)).toEqual([4, 14]);
     expect(t).toMatchObject({ count: 2, avgH: 9, reached: 1, hunger: 3, hungerN: 2, energy: 2, energyN: 1 });
+    expect(t).toMatchObject({ hungerLo: 2, hungerHi: 4, energyLo: 2, energyHi: 2 });
   });
 });
 

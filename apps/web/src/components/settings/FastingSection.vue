@@ -8,6 +8,7 @@ import { FAST_PLAN_OPTS, FAST_PLANS, CUSTOM_FAST, FAST_MIN_H, FAST_MAX_H, fastPl
 import { useSettings, saveSettings } from "../../api/queries";
 import { useFmt } from "../../core/format";
 import { featurePatch } from "../../core/workoutPrefs";
+import { fastDaysText } from "../../core/fasting";
 import ChoiceTiles from "../ChoiceTiles.vue";
 import NumStep from "../NumStep.vue";
 import FastScheduleSheet from "../FastScheduleSheet.vue";
@@ -32,15 +33,10 @@ const sched = computed(() => s.value.fastSchedule);
 
 // "16:8 from 20:00 · Every day · Starts and ends by itself"
 const scheduling = ref(false);
-const daysText = computed(() => {
-  const d = sched.value.days;
-  if (d.length === 7) return "Every day";
-  return Array.from({ length: 7 }, (_, i) => (i + s.value.firstDay) % 7).filter((x) => d.includes(x)).map((x) => fmt.value.date(new Date(2026, 1, 1 + x), { weekday: "short" })).join(", ");
-});
 const schedText = computed(() => {
   const c = sched.value;
   if (!c.on) return "Off. Fast at the same time on the days you pick, and see how long is left to fast or eat.";
-  return `${fastPlanName(c.plan, c.targetH)} from ${fmt.value.time(new Date(`2000-01-01T${c.start}`).toISOString())} · ${daysText.value} · ${c.auto ? "Starts and ends by itself" : "You start and end each fast"}`;
+  return `${fastPlanName(c.plan, c.targetH)} from ${fmt.value.time(new Date(`2000-01-01T${c.start}`).toISOString())} · ${fastDaysText(fmt.value, c.days, s.value.firstDay)} · ${c.auto ? "Starts and ends by itself" : "You start and end each fast"}`;
 });
 </script>
 
@@ -56,7 +52,7 @@ const schedText = computed(() => {
     <div class="fld"><ChoiceTiles v-model="win" :options="opts" label="Your fasting window" min="max(120px, calc(25% - 8px))" /></div>
     <div v-if="win === CUSTOM_FAST" class="fld"><label>Hours without food</label>
       <NumStep :value="s.fastWindow?.targetH ?? 16" :min="FAST_MIN_H" :max="FAST_MAX_H" unit="h" label="Hours without food" @set="(v) => saveSettings({ fastWindow: { plan: CUSTOM_FAST, targetH: v } })" /></div>
-    <p class="tiny" style="margin:0">New fasts start in this window, wherever you tap Start. For a single fast, you can pick another one on the Fasting page.</p>
+    <p class="tiny" style="margin:0">New fasts start in this window, wherever you tap Start. To give one fast another window, use Change window in its ⋮ menu.</p>
   </div>
 
   <div class="sh"><h2>Schedule</h2></div>

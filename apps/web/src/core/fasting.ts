@@ -85,6 +85,10 @@ export function useFastBar() {
 }
 
 /** "14:05" for a moment today, "Tue 14:05" for another day (today being `now`) */
+/** A schedule's days in words, the week from the person's first day: "Every day" or "Mon, Wed, Fri" (Settings → Fasting
+ *  and the Fasting page's setup card). 1 Feb 2026 is a Sunday, so day x of the week is the (1 + x)th. */
+export const fastDaysText = (fmt: ReturnType<typeof useFmt>["value"], days: number[], firstDay: number) =>
+  days.length === 7 ? "Every day" : Array.from({ length: 7 }, (_, i) => (i + firstDay) % 7).filter((x) => days.includes(x)).map((x) => fmt.date(new Date(2026, 1, 1 + x), { weekday: "short" })).join(", ");
 export const fastWhen = (fmt: ReturnType<typeof useFmt>["value"], ms: number, now = Date.now()) => {
   const d = new Date(ms), t = fmt.time(d.toISOString());
   return d.toDateString() === new Date(now).toDateString() ? t : `${fmt.date(d, { weekday: "short" })} ${t}`;
