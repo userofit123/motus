@@ -28,7 +28,7 @@ const pos = (v: number) => ((v - lo.value) / (hi.value - lo.value)) * 100;
             <span class="avg" :style="{ left: `${pos(r.h.avg!)}%` }" />
           </template>
         </span>
-        <div v-if="r.h?.n" class="fph-hr-l"><small>From {{ r.h.fasts }} {{ r.h.fasts === 1 ? "fast" : "fasts" }}</small><small class="num">Range {{ r.h.min }}-{{ r.h.max }} bpm</small></div>
+        <div v-if="r.h?.n" class="fph-hr-l"><small>Based on {{ r.h.fasts }} {{ r.h.fasts === 1 ? "fast" : "fasts" }}</small><small class="num">Range {{ r.h.min }}-{{ r.h.max }} bpm</small></div>
       </div>
       <p class="tiny fph-hr-n">The average, and the lowest to highest reading, from your band during {{ hr.all.fasts }} {{ hr.all.fasts === 1 ? "fast" : "fasts" }}.</p>
     </template>
@@ -41,6 +41,7 @@ const pos = (v: number) => ((v - lo.value) / (hi.value - lo.value)) * 100;
 /* the same rows as the Phases reached card, so the two cards line up one above the other */
 .fph-hr-r { display: flex; flex-direction: column; gap: var(--tdy); }
 .fph-hr-l { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: var(--hg); }
+.fph-hr-l:last-child { flex-direction: column; align-items: flex-start; }
 .fph-hr-l small { font-size: var(--fs-xs); color: var(--tx2); }
 .fph-hr-l b { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
 .fph-hr-r.none .t { color: var(--tx2); }

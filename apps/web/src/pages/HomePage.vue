@@ -275,7 +275,7 @@ const heartStats = computed<WStat[]>(() => {
   // blood oxygen whole, its percent right after the number, as the Heart tab writes it; it has no usual to compare with
   if (day.value?.spo2 != null) out.push({ key: "spo2", icon: "water", label: "Blood oxygen", value: `${Math.round(day.value.spo2)}%`, unit: "", delta: "" });
   const hr = day.value?.hr;
-  if (hr) out.push({ key: "today", icon: "heart", label: "Range today", value: `${Math.round(hr.min)}-${Math.round(hr.max)}`, unit: "bpm", delta: `average ${Math.round(hr.avg)}` });
+  if (hr) out.push({ key: "today", icon: "heart", label: "Range today", value: `${Math.round(hr.min)}-${Math.round(hr.max)}`, unit: "bpm", delta: `Average ${Math.round(hr.avg)} bpm` });
   return out;
 });
 const heartDelta = computed(() => heartStats.value.some((x) => (x.key === "restingHr" || x.key === "hrv") && !!x.delta));
@@ -721,7 +721,7 @@ await loaded(home, ach, avail, hDay, ready, nightsQ, dailyQ, todayCal);
           <div class="ch"><span class="bi"><Icon name="clock" :size="15" /></span><span class="t grow">Fasting</span><span class="tiny">{{ fastWindow }}</span></div>
           <div v-if="fa.running.value && fastP" class="row">
             <Ring :pct="Math.min(1, fastP.pct)" :size="40" :done="fastP.reached" />
-            <div class="grow" style="min-width:0"><div class="big">{{ fmt.dur(fastP.reached ? fastP.over : fastP.left, true) }}<small>{{ fastP.reached ? `past ${fmt.num(fa.running.value.targetH, 1)} h` : "left to fast" }}</small></div>
+            <div class="grow" style="min-width:0"><div class="big fbig">{{ fmt.dur(fastP.reached ? fastP.over : fastP.left, true) }}<small>{{ fastP.reached ? `past the ${fmt.num(fa.running.value.targetH, 1)} h target` : "left to fast" }}</small></div>
               <div class="tiny ellipsis">{{ `${fastP.reached ? "Reached" : "Ends"} ${fastWhenAt(fmt, fastP.endsAt, fastNow)} · Started ${fastWhenAt(fmt, fastP.startedAt, fastNow)}` }}</div></div>
             <button class="btn s o keep over" :disabled="fa.busy.value" @click="fa.end()">End</button></div>
           <div v-if="fastPh" class="fphs">
@@ -729,12 +729,12 @@ await loaded(home, ach, avail, hDay, ready, nightsQ, dailyQ, todayCal);
             <div v-for="l in fastPh.lines" :key="l" class="tiny">{{ l }}</div></div>
           <div v-else-if="fastSt" class="row">
             <Ring :pct="Math.min(1, (fastNow - fastSt.from) / (fastSt.until - fastSt.from))" :size="40" />
-            <div class="grow" style="min-width:0"><div class="big">{{ fmt.dur(Math.max(0, Math.round((fastSt.until - fastNow) / 1000)), true) }}<small>{{ fastSt.kind === "fast" ? "left to fast" : "left to eat" }}</small></div>
+            <div class="grow" style="min-width:0"><div class="big fbig">{{ fmt.dur(Math.max(0, Math.round((fastSt.until - fastNow) / 1000)), true) }}<small>{{ fastSt.kind === "fast" ? "left to fast" : "left to eat" }}</small></div>
               <div class="tiny ellipsis">{{ fastSt.kind === "fast" ? `Ends ${fastWhenAt(fmt, fastSt.until, fastNow)} · Scheduled from ${fastWhenAt(fmt, fastSt.from, fastNow)}` : fastSt.scheduled ? nextFastParts(fmt, fastSt.until, s.fastSchedule.targetH, fastNow).join(" · ") : `Closes ${fastWhenAt(fmt, fastSt.until, fastNow)}` }}</div></div>
             <button class="btn s o keep over" :disabled="fa.busy.value" @click="fa.startNext()">Start</button></div>
           <div v-else class="row">
             <Ring :pct="fa.last.value ? fastSeconds(fa.last.value) / (fa.last.value.targetH * 3600) : 0" :size="40" :done="!!fa.last.value && fastReached(fa.last.value)" />
-            <div class="grow" style="min-width:0"><div class="big">{{ fa.last.value ? fmt.dur(fastSeconds(fa.last.value), true) : "-" }}<small>{{ fa.last.value ? "last fast" : "no fasts yet" }}</small></div>
+            <div class="grow" style="min-width:0"><div class="big fbig">{{ fa.last.value ? fmt.dur(fastSeconds(fa.last.value), true) : "-" }}<small>{{ fa.last.value ? "last fast" : "no fasts yet" }}</small></div>
               <div class="tiny ellipsis">{{ fa.last.value?.endedAt ? `Ended ${fastWhenAt(fmt, new Date(fa.last.value.endedAt).getTime(), fastNow)}` : "Time a fast against a window" }}</div></div>
             <button class="btn s o keep over" :disabled="fa.busy.value" @click="fa.startNext()">Start</button></div>
         </div>
@@ -886,6 +886,8 @@ html.phone .hgrid .sz-m { grid-column: 1 / -1; }
 .ch .lnk + .lnk { margin-inline-start: var(--hg); }
 .big { font-size: var(--fs-val); font-weight: 650; letter-spacing: -.8px; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .big small { font-size: var(--fs); font-weight: 500; margin-inline-start: 5px; color: var(--tx2); letter-spacing: 0; }
+.big.fbig { white-space: normal; overflow: visible; }
+.big.fbig small { display: block; margin-inline-start: 0; }
 .hero :deep(.big small), .hero .tiny { color: color-mix(in srgb, var(--onc) 75%, transparent); }
 
 /* the stat tiles of this week and the last workout are the shared .wkc/.wstats ones (app.css) */

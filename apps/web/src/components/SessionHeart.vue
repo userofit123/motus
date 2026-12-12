@@ -102,7 +102,7 @@ const recovery = computed(() => (props.sets?.length ? restRecovery(props.samples
 type Tile = { key: string; icon: string; label: string; value: string; unit: string; sub: string; tone?: string };
 const tiles = computed(() => {
   const out: Tile[] = [], f = fmt.value;
-  if (avg.value != null) out.push({ key: "hr", icon: "heart", label: "Average", value: String(avg.value), unit: "bpm", sub: max.value == null ? props.during ?? "during the session" : min.value != null ? `range ${min.value}-${max.value}` : `up to ${max.value}` });
+  if (avg.value != null) out.push({ key: "hr", icon: "heart", label: "Average heart rate", value: String(avg.value), unit: "bpm", sub: max.value == null ? props.during ?? "during the session" : min.value != null ? `Range ${min.value}-${max.value} bpm` : `Highest ${max.value} bpm` });
   if (props.kcal && kcal.value > 0) out.push({ key: "kcal", icon: "flame", label: "Active calories", value: f.num(kcal.value, 0), unit: "kcal", sub: "during the workout" });
   const r = recovery.value;
   if (r) out.push({ key: "rec", icon: "heartDown", label: "Recovery", value: String(Math.abs(r.drop)), unit: "bpm",

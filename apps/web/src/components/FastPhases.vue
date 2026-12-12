@@ -16,7 +16,7 @@ const running = computed(() => !p.fast.endedAt);
 const at = computed(() => fastPhaseNow(p.fast, p.now));
 const times = computed(() => fastPhaseTimes(fastSeconds(p.fast, p.now)));
 const start = computed(() => Date.parse(p.fast.startedAt));
-const range = (t: (typeof times.value)[number]) => (t.to == null ? `${t.from / 3600} h on` : `${t.from / 3600}-${t.to / 3600} h`);
+const range = (t: (typeof times.value)[number]) => (t.to == null ? `${t.from / 3600} h and later` : `${t.from / 3600}-${t.to / 3600} h`);
 // the average heart rate during each phase the fast went through, from the band's samples
 const bpm = computed(() => times.value.map((t) => {
   if (!p.hr?.length || !t.spent) return null;
@@ -41,6 +41,7 @@ const pick = (i: number) => (open.value = open.value === i ? null : i);
       <b>{{ at.phase.name }}</b>
       <small v-for="h in head" :key="h">{{ h }}</small>
     </div>
+    <small class="fph-cap">Hours into the fast when each phase starts</small>
     <div class="fph-strip" role="list">
       <button v-for="(t, i) in times" :key="t.phase.id" type="button" role="listitem" class="fph-step" :class="{ cur: i === at.i, on: open === i, ahead: !t.reached }" :aria-expanded="open === i"
         :aria-label="`${t.phase.name}, ${range(t)}${t.reached ? `, ${fmt.dur(t.spent, true)}` : ''}`" @click="pick(i)">
@@ -82,7 +83,8 @@ const pick = (i: number) => (open.value = open.value === i ? null : i);
 .fph-bar { width: 100%; height: 8px; border-radius: 4px; background: var(--s2); overflow: hidden; }
 .fph-step.on .fph-bar { background: var(--ol); }
 .fph-bar > span { display: block; height: 100%; background: var(--acc); border-radius: 4px; }
-.fph-nm { font-size: 10px; line-height: 1.25; text-align: center; word-break: keep-all; }
+.fph-cap { font-size: var(--fs-xs); color: var(--tx2); text-align: center; margin-bottom: calc(var(--tdy) * -1); }
+.fph-nm { display: flex; align-items: flex-start; justify-content: center; min-height: 2.5em; font-size: var(--fs-xs); line-height: 1.25; text-align: center; word-break: keep-all; }
 .fph-step.cur .fph-nm { color: var(--tx); font-weight: 650; }
 .fph-step small { font-size: var(--fs-xs); color: var(--tx2); }
 .fph-line { margin: 0; font-size: var(--fs-sm); color: var(--tx2); text-align: center; }

@@ -36,6 +36,7 @@ const fmt = useFmt();
    the text wraps between whole phrases on a narrow screen */
 .fps-r { display: flex; flex-direction: column; gap: var(--tdy); }
 .fps-l { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: var(--hg); }
+.fps-l:last-child { flex-direction: column; align-items: flex-start; }
 .fps-l small { font-size: var(--fs-xs); color: var(--tx2); }
 .fps-l b { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
 .fps-r.none .t { color: var(--tx2); }
