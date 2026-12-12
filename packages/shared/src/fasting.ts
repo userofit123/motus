@@ -18,6 +18,8 @@ export const FAST_PLANS: FastPlan[] = [
 export const CUSTOM_FAST = "custom";
 /** The hours a custom fast can be set to: from 1 h up to 3 days (longer fasts need a doctor's eye, not a timer). */
 export const FAST_MIN_H = 1, FAST_MAX_H = 72;
+/** The window choices as tiles: each preset, then hours of your own. */
+export const FAST_PLAN_OPTS = [...FAST_PLANS.map((p) => ({ value: p.id, label: p.name, hint: p.hint })), { value: CUSTOM_FAST, label: "Custom", hint: "Hours of your own" }];
 export const DEFAULT_FAST_PLAN = "16:8";
 
 /** A plan's name as shown: "16:8", "OMAD", or "Custom 15 h" for hours of your own. */

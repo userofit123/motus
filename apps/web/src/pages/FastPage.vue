@@ -8,7 +8,7 @@
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useQuery } from "@tanstack/vue-query";
-import { FAST_PLANS, CUSTOM_FAST, FAST_MIN_H, FAST_MAX_H, fastPlanName, fastSeconds, fastReached, type Fast } from "@motus/shared";
+import { FAST_PLANS, FAST_PLAN_OPTS, CUSTOM_FAST, FAST_MIN_H, FAST_MAX_H, fastPlanName, fastSeconds, fastReached, type Fast } from "@motus/shared";
 import { useFasts, useSettings, useMe, loaded, useChange } from "../api/queries";
 import { api } from "../api/client";
 import { goBack } from "../core/leave";
@@ -31,9 +31,21 @@ const fasts = useFasts();
 watch(() => !!me.data.value && !s.value.features.fasting, (off) => { if (off) router.replace("/"); }, { immediate: true });
 
 const list = computed(() => (fasts.data.value ?? []) as Fast[]);
-const f = computed(() => list.value.find((x) => x.id === route.params.id) ?? null);
+const inList = computed(() => list.value.find((x) => x.id === route.params.id) ?? null);
+// an older fast (past the newest the list holds, e.g. opened from a goal) is read on its own, with the next fast's start
+const single = useQuery({
+  queryKey: computed(() => ["fasts", route.params.id]),
+  queryFn: () => api.get<Fast & { nextStartedAt: string | null }>(`/fasts/${route.params.id}`),
+  enabled: computed(() => fasts.isSuccess.value && !inList.value),
+  retry: false,
+});
+const f = computed(() => inList.value ?? single.data.value ?? null);
 // the fast that started after this one ended: the eating window between them
-const next = computed(() => (f.value?.endedAt ? list.value.filter((x) => x.startedAt >= f.value!.endedAt!).sort((a, b) => a.startedAt.localeCompare(b.startedAt))[0] ?? null : null));
+const next = computed(() => {
+  if (!f.value?.endedAt) return null;
+  if (!inList.value) return single.data.value?.nextStartedAt ? { startedAt: single.data.value.nextStartedAt } : null;
+  return list.value.filter((x) => x.startedAt >= f.value!.endedAt!).sort((a, b) => a.startedAt.localeCompare(b.startedAt))[0] ?? null;
+});
 
 // a running fast's clock ticks once a second; the latest one's eating window counts on too
 const now = ref(Date.now());
@@ -57,7 +69,7 @@ const nights = computed(() => health.data.value?.nights ?? []);
 const secs = computed(() => (f.value ? fastSeconds(f.value, now.value) : 0));
 const pct = computed(() => (f.value ? Math.floor((secs.value / (f.value.targetH * 3600)) * 100) : 0));
 const name = computed(() => (f.value ? `${fastPlanName(f.value.plan, f.value.targetH)} fast` : ""));
-const hint = computed(() => FAST_PLANS.find((p) => p.id === f.value?.plan)?.hint ?? "Hours of your own");
+const hint = computed(() => FAST_PLAN_OPTS.find((p) => p.value === f.value?.plan)?.hint ?? "");
 // "Tue 2 Dec 20:00 - Wed 3 Dec 12:00", or one day's "20:00 - 23:00"; a running one "from 20:00"
 const day = (iso: string) => fmt.value.date(iso, { weekday: "short", day: "numeric", month: "short" });
 const span = computed(() => {
@@ -90,7 +102,6 @@ const delF = useChange((id: string) => api.del(`/fasts/${id}`), TOPICS);
 const timing = ref(false);
 const saveTimes = async (startedAt: string, endedAt: string | null) => { await editF.run(f.value!.id, f.value!.endedAt ? { startedAt, endedAt } : { startedAt }); timing.value = false; };
 // change window: the same tiles as starting a fast
-const PLAN_OPTS = [...FAST_PLANS.map((p) => ({ value: p.id, label: p.name, hint: p.hint })), { value: CUSTOM_FAST, label: "Custom", hint: "Hours of your own" }];
 const win = ref<{ plan: string; h: number } | null>(null);
 const winErr = ref("");
 const openWin = () => { winErr.value = ""; win.value = { plan: f.value!.plan, h: f.value!.targetH }; };
@@ -139,13 +150,13 @@ await loaded(fasts);
 
     <FastTimesSheet v-if="timing" :start="f.startedAt" :end="f.endedAt" :save="saveTimes" @close="timing = false" />
     <Sheet v-if="win" title="Change window" @close="win = null">
-      <div class="fld"><label>Window</label><ChoiceTiles v-model="win.plan" :options="PLAN_OPTS" label="Window" min="max(150px, calc(25% - 8px))" /></div>
+      <div class="fld"><label>Window</label><ChoiceTiles v-model="win.plan" :options="FAST_PLAN_OPTS" label="Window" min="max(150px, calc(25% - 8px))" /></div>
       <div v-if="win.plan === CUSTOM_FAST" class="fld"><label>Hours without food</label><NumStep :value="win.h" :min="FAST_MIN_H" :max="FAST_MAX_H" unit="h" label="Hours without food" @set="(v) => (win!.h = v)" /></div>
       <p v-if="winErr" class="err" role="alert">{{ winErr }}</p>
       <template #foot><button class="btn o" @click="win = null">Cancel</button><button class="btn" :disabled="editF.busy.value" @click="saveWin">Save</button></template>
     </Sheet>
   </div>
-  <div v-else class="page"><div class="empty">This fast is gone. It may have been deleted.<br /><button class="btn tonal spt" @click="router.replace('/fasting')">All fasts</button></div></div>
+  <div v-else-if="!single.isFetching.value" class="page"><div class="empty">This fast is gone. It may have been deleted.<br /><button class="btn tonal spt" @click="router.replace('/fasting')">All fasts</button></div></div>
 </template>
 
 <style scoped>

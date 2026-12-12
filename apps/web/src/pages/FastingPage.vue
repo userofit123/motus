@@ -5,11 +5,11 @@
 // A fast is nutrition, not training: it shows here and in fasting goals, never in workouts, activities or their scores.
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import { FAST_PLANS, CUSTOM_FAST, FAST_MIN_H, FAST_MAX_H, DEFAULT_FAST_PLAN, fastPlanName, fastSeconds, fastReached, type Fast } from "@motus/shared";
+import { FAST_PLANS, FAST_PLAN_OPTS, CUSTOM_FAST, FAST_MIN_H, FAST_MAX_H, DEFAULT_FAST_PLAN, fastPlanName, fastSeconds, fastReached, type Fast } from "@motus/shared";
 import { useFasts, useSettings, useMe, loaded, useChange } from "../api/queries";
 import { api } from "../api/client";
 import { confirm } from "../core/ask";
-import { toast, toastError } from "../core/toast";
+import { toast } from "../core/toast";
 import { useFmt } from "../core/format";
 import Icon from "../components/Icon.vue";
 import Ring from "../components/Ring.vue";
@@ -22,11 +22,13 @@ import TimePicker from "../components/TimePicker.vue";
 import FastTimesSheet from "../components/FastTimesSheet.vue";
 import LearnButton from "../components/learn/LearnButton.vue";
 import { localYmd } from "../core/format";
+import { FAST_TOPICS, useFastActions } from "../core/fasting";
 
 const router = useRouter();
 const s = useSettings(), me = useMe();
 const fmt = useFmt();
 const fasts = useFasts();
+const { end, busy: ending } = useFastActions();
 // switched off in Settings → Features: the page is gone, as every optional feature's is
 watch(() => !!me.data.value && !s.value.features.fasting, (off) => { if (off) router.replace("/"); }, { immediate: true });
 
@@ -57,7 +59,6 @@ const hms = (sec: number) => `${Math.floor(sec / 3600)}:${String(Math.floor((sec
 const last = computed(() => list.value[0]);
 const plan = ref<string>(last.value?.plan ?? DEFAULT_FAST_PLAN);
 const customH = ref<number>(last.value?.plan === CUSTOM_FAST ? last.value.targetH : 16);
-const PLAN_OPTS = [...FAST_PLANS.map((p) => ({ value: p.id, label: p.name, hint: p.hint })), { value: CUSTOM_FAST, label: "Custom", hint: "Hours of your own" }];
 // started a while ago (after dinner, before opening the app): the time it began
 const earlier = ref(false);
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -67,10 +68,9 @@ const today = computed(() => localYmd(new Date(now.value)));
 const startErr = ref("");
 watch([earlier, startDay, startTime, plan], () => (startErr.value = ""));
 
-const TOPICS = ["fasts", "goals", "home"];
-const startF = useChange((b: Record<string, unknown>) => api.post("/fasts", b), TOPICS, { quiet: true });
-const editF = useChange((id: string, b: Record<string, unknown>) => api.put(`/fasts/${id}`, b), TOPICS, { quiet: true });
-const delF = useChange((id: string) => api.del(`/fasts/${id}`), TOPICS);
+const startF = useChange((b: Record<string, unknown>) => api.post("/fasts", b), FAST_TOPICS, { quiet: true });
+const editF = useChange((id: string, b: Record<string, unknown>) => api.put(`/fasts/${id}`, b), FAST_TOPICS, { quiet: true });
+const delF = useChange((id: string) => api.del(`/fasts/${id}`), FAST_TOPICS);
 async function start() {
   startErr.value = "";
   let startedAt: string | undefined;
@@ -91,12 +91,6 @@ const saveTimes = async (startedAt: string, endedAt: string | null) => {
   timesFor.value = null;
 };
 const menuFor = (f: Fast) => [{ label: "Edit times", icon: "edit", run: () => (timesFor.value = f) }, { label: f.endedAt ? "Delete" : "Cancel fast", icon: "trash", danger: true, sep: true, run: () => del(f) }];
-async function end() {
-  const r = running.value; if (!r) return;
-  if (!reached.value && !(await confirm("End this fast early?", { text: `${fmt.value.dur(sofar.value, true)} of ${r.targetH} h so far. It is kept as it is.`, ok: "End fast" }))) return;
-  try { await editF.run(r.id, { endedAt: new Date().toISOString() }); } catch (e) { toastError(e); return; }
-  toast(reached.value ? "Fast done" : "Fast ended");
-}
 async function del(f: Fast) {
   if (!(await confirm(f.endedAt ? "Delete this fast?" : "Cancel this fast?", { ok: f.endedAt ? "Delete" : "Cancel fast", no: "Keep", danger: true }))) return;
   await delF.run(f.id);
@@ -127,11 +121,11 @@ await loaded(fasts);
         <span class="fa-in" aria-hidden="true"><b class="num">{{ hms(sofar) }}</b><small>{{ reached ? "Length reached" : `${Math.floor(pct * 100)}% of ${running.targetH} h` }}</small></span>
       </span>
       <DotLine class="fa-when" :parts="[`Started ${when(running.startedAt)}`, reached ? `Reached ${when(endsAt)}` : `Ends ${when(endsAt)}`]" />
-      <button class="btn lg" :disabled="editF.busy.value" @click="end">End fast</button>
+      <button class="btn lg" :disabled="ending" @click="end">End fast</button>
     </div>
 
     <div v-else class="card">
-      <div class="fld"><div class="flbl fa-lh"><span class="grow">Window</span><LearnButton topic="fasting" /></div><ChoiceTiles v-model="plan" :options="PLAN_OPTS" label="Window" min="max(150px, calc(25% - 8px))" /></div>
+      <div class="fld"><div class="flbl fa-lh"><span class="grow">Window</span><LearnButton topic="fasting" /></div><ChoiceTiles v-model="plan" :options="FAST_PLAN_OPTS" label="Window" min="max(150px, calc(25% - 8px))" /></div>
       <div v-if="plan === CUSTOM_FAST" class="fld"><label>Hours without food</label><NumStep :value="customH" :min="FAST_MIN_H" :max="FAST_MAX_H" unit="h" label="Hours without food" @set="(v) => (customH = v)" /></div>
       <div class="fld"><label>Started</label><div class="seg"><button :class="{ on: !earlier }" @click="earlier = false">Now</button><button :class="{ on: earlier }" @click="earlier = true">Earlier</button></div>
         <div v-if="earlier" class="frow fa-at"><DatePicker v-model="startDay" title="Day" :max="today" /><TimePicker v-model="startTime" title="Start" /></div></div>

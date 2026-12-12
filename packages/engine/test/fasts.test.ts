@@ -28,6 +28,13 @@ describe("fasts", () => {
     expect(done.endedAt).not.toBeNull();
     expect((await call("GET", "/fasts"))[0].id).toBe(f.id);
   });
+  it("reads one fast on its own, with when the next one started", async () => {
+    const [f] = await call("GET", "/fasts");
+    const one = await call("GET", `/fasts/${f.id}`);
+    expect(one.id).toBe(f.id);
+    expect(one.nextStartedAt).toBeNull();
+    expect((await send("GET", `/fasts/${uuidv7()}`)).status).toBe(404);
+  });
   it("keeps a custom length within 1-72 h and refuses times in the future or an end before the start", async () => {
     expect((await send("POST", "/fasts", { plan: "custom", targetH: 100 })).status).toBe(400);
     expect((await send("POST", "/fasts", { plan: "custom", targetH: 15, startedAt: new Date(Date.now() + 3600000).toISOString() })).status).toBe(400);

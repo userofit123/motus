@@ -39,6 +39,12 @@ export function fastRoutes(r: Router) {
     const limit = Math.min(500, Math.max(1, Number(qs.limit) || 100));
     return (await q.query("SELECT * FROM fasts ORDER BY (ended_at IS NULL) DESC, started_at DESC LIMIT $1", [limit])).rows.map((x: any) => camel(x));
   });
+  // one fast (an old one the list's newest 100 no longer holds) and when the next one started, for the eating window
+  r.get("/fasts/:id", async ({ q }, p) => {
+    const f = await one(q, id(p.id));
+    const nx = f.endedAt ? (await q.query("SELECT started_at FROM fasts WHERE started_at >= $1 ORDER BY started_at LIMIT 1", [f.endedAt])).rows[0] : null;
+    return { ...f, nextStartedAt: nx ? new Date(nx.started_at).toISOString() : null };
+  });
   // The band's data over one fast (its page), read from what is already saved; nothing new is stored. The heart rate:
   // the 5-minute series each day keeps (hr_days), cut to the fast's time (a fast over midnight takes from both days).
   // The nights inside it: a night of sleep that overlaps the fast, with that morning's resting heart rate and HRV; a
