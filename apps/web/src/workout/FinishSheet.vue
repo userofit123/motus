@@ -131,14 +131,18 @@ const nextTime = computed(() => {
     // today's set in each place, the one its numbers came from (the routine before Progression pairs like the one after)
     const did = e ? todaysSets(item.sets as RSet[], e) : [];
     const aft = after.sets as RSet[], sides = !!W.settings.value.features.unilateral;
+    const change = item.id ? plan.value.changes.find((c) => c.routineExerciseId === item.id) : undefined;
+    const hold = item.id ? plan.value.holds.find((h) => h.routineExerciseId === item.id)?.reason : undefined;
+    // an exercise whose weight stays for want of sets lists every set the routine has (the unchanged and the not done
+    // ones too), so the set holding it back can be seen
     const rows = aft.flatMap((x, j): NextSet[] => {
       const b = before[j];
-      if (sameSet(b, x)) return [];
+      if (!hold && sameSet(b, x)) return [];
       // planned: where the routine started this set before; did: today's ticked set in its place; next: where next time
       // starts it. A row only when planned and next read differently
-      if ((b ? setText(b, t) : "-") === setText(x, t)) return [];
+      if (!hold && (b ? setText(b, t) : "-") === setText(x, t)) return [];
       const planned = b ? numbersParts(b, t) : ["-"], next = numbersParts(x, t);
-      const d0 = did[j], done = d0 ? numbersParts(d0, t) : ["-"];
+      const d0 = did[j], done = d0 ? numbersParts(d0, t) : b && e ? ["Not done"] : ["-"];
       // the arrow says what changes in the routine: next time against the plan (today's only when nothing was planned)
       const base = b?.weightKg ?? d0?.weightKg;
       const delta = base != null && x.weightKg != null ? (x.weightKg - base) * (t === "assisted" ? -1 : 1) : 0;
@@ -164,8 +168,6 @@ const nextTime = computed(() => {
       const joins = sideJoins(aft, (j) => plannedRest(ex, aft[j]!, j, rd));
       sets.forEach((x, k) => { x.join = !!joins[x.key] && sets[k + 1]?.key === x.key + 1; });
     }
-    const change = item.id ? plan.value.changes.find((c) => c.routineExerciseId === item.id) : undefined;
-    const hold = item.id ? plan.value.holds.find((h) => h.routineExerciseId === item.id)?.reason : undefined;
     const unticked = !!e && typedUnticked(e);
     if (e) listed.add(index);
     const id = item.id ?? e?.id ?? `new-${i}`;

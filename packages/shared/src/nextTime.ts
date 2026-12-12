@@ -244,8 +244,8 @@ export function planNext<R extends RoutineItemLike>(exercises: R[], w: { exercis
         // done today, as going up needs every working set at the top), never a silent cap of the reps at the top
         const least = Math.min(...dec.map(done)), n = working.length;
         const did = dec.length === 1 ? "the one working set you did" : `the ${dec.length} working sets you did`;
-        if (p.mode === "off") holds.push({ routineExerciseId: re.id!, reason: `${topText(least, dec.every((x) => done(x) === least), p)}. Progression is off, so the weight only changes when you edit it` });
-        else if (dec.length < n) holds.push({ routineExerciseId: re.id!, reason: `You reached the top of ${range(p)} on ${did}, but the routine has ${n}. ${assisted ? "The assistance goes down" : "The weight goes up"} once all ${n} reach ${p.repsMax} reps` });
+        if (p.mode === "off") holds.push({ routineExerciseId: re.id!, reason: `${topText(least, dec.every((x) => done(x) === least), p)}. Progression is off ${cleanProgression(re.progression)?.mode === "off" ? "for this exercise" : "in Settings"}, so the weight only changes when you edit it` });
+        else if (dec.length < n) holds.push({ routineExerciseId: re.id!, reason: `You reached the top of ${range(p)} on ${did}, but the routine has ${n}. A set you did not do counts as short of the top, so ${assisted ? "the assistance goes down" : "the weight goes up"} once all ${n} reach ${p.repsMax} reps` });
       }
     }
     if (JSON.stringify(next) !== JSON.stringify(sets)) numbersChanged = true;
