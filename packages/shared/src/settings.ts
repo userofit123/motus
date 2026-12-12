@@ -1,6 +1,7 @@
 // A person's settings, with defaults. Stored as JSON per user; missing keys fall back to these.
 import type { WeightUnit, DistanceUnit, LengthUnit } from "./units";
 import { FEATURE_DEFAULTS } from "./features";
+import { FAST_SCHEDULE_DEFAULT, cleanFastSchedule, type FastSchedule } from "./fastSchedule";
 import type { ProgressionMode, RestByKind } from "./types";
 
 /** Settings' Progression as saved (see Settings.progression): a weight step is null until chosen, so its default
@@ -80,8 +81,11 @@ export interface Settings {
   /** the order of your goals on the Goals page (Reorder goals); goals not in it follow, newest first */
   goalsOrder: string[];
   features: Record<string, boolean>;
-  /** scheduled: planned workout reminders (Android app, native/plannedNotifications.ts) */
-  notifications: { scheduled: boolean };
+  /** scheduled: planned workout reminders; fasting: "Eating window closes in 30 min" and "Your 16 h fast is done" (both
+   *  Android app, native/plannedNotifications.ts and native/fastNotifications.ts); fasting is off until switched on */
+  notifications: { scheduled: boolean; fasting: boolean };
+  /** Fasting → Schedule (optional feature "fasting"; off until switched on) */
+  fastSchedule: FastSchedule;
   backup: { on: boolean; every: "workout" | "daily" | "weekly"; keep: number; encrypt: boolean };
   updates: { autoCheck: boolean; autoDownload: boolean; wifiOnly: boolean };
   /** maxHr: the max heart rate set by the person (bpm), else null: worked out from birthYear for the heart rate zones */
@@ -181,7 +185,8 @@ export const DEFAULT_SETTINGS: Settings = {
   home: { blocks: HOME_BLOCKS, hidden: {}, goals: [], glance: [...GLANCE_RINGS] },
   goalsOrder: [],
   features: FEATURE_DEFAULTS,
-  notifications: { scheduled: true },
+  notifications: { scheduled: true, fasting: false },
+  fastSchedule: FAST_SCHEDULE_DEFAULT,
   backup: { on: true, every: "daily", keep: 14, encrypt: false },
   updates: { autoCheck: true, autoDownload: true, wifiOnly: false },
   profile: { heightCm: null, birthYear: null, sex: "", maxHr: null },
@@ -239,7 +244,8 @@ export function withDefaults(saved: unknown): Settings {
   // device: core/device.ts), the notifications nothing sent (goals, updates, inactivity) and the backup's time of day
   // and "with photos" (a backup runs when due and always holds the photos)
   for (const k of ["e1rm", "layout"]) delete (out as unknown as Record<string, unknown>)[k];
-  out.notifications = { scheduled: out.notifications.scheduled !== false };
+  out.notifications = { scheduled: out.notifications.scheduled !== false, fasting: out.notifications.fasting === true };
+  out.fastSchedule = cleanFastSchedule(out.fastSchedule);
   const { at: _at, media: _m, ...backup } = out.backup as Settings["backup"] & { at?: unknown; media?: unknown };
   out.backup = backup;
   // the "Progression rules" feature switch went with them: Progression is always there, its mode Off when unwanted

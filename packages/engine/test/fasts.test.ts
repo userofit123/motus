@@ -142,4 +142,18 @@ describe("fasts", () => {
     expect(rows.map((r: any) => [r.id, r.ended_at && new Date(r.ended_at).toISOString()])).toEqual([[a, "2026-12-01T20:00:05.000Z"], [b, null]]);
     await db.close();
   });
+  it("logs a whole fast the schedule kept (auto), and keeps how a fast felt", async () => {
+    const f = await call("POST", "/fasts", { plan: "16:8", startedAt: hoursAgo(70), endedAt: hoursAgo(54), auto: true });
+    expect(f.auto).toBe(true);
+    expect(f.endedAt).not.toBeNull();
+    expect((await send("POST", "/fasts", { plan: "16:8", startedAt: hoursAgo(60), endedAt: hoursAgo(50) })).status).toBe(400);
+    const felt = await call("PUT", `/fasts/${f.id}`, { hunger: 4, energy: 2, note: "  Hungry at 10  " });
+    expect([felt.hunger, felt.energy, felt.note]).toEqual([4, 2, "Hungry at 10"]);
+    expect((await send("PUT", `/fasts/${f.id}`, { hunger: 6 })).status).toBe(400);
+    const kept = await call("PUT", `/fasts/${f.id}`, { energy: null, note: "" });
+    expect([kept.hunger, kept.energy, kept.note, kept.auto]).toEqual([4, null, null, true]);
+    expect((await call("POST", "/fasts", { plan: "12:12", startedAt: hoursAgo(1) })).auto).toBe(false);
+    await call("DELETE", `/fasts/${(await call("GET", "/fasts"))[0].id}`);
+    await call("DELETE", `/fasts/${f.id}`);
+  });
 });

@@ -23,6 +23,9 @@ import { maybeAutoBackup } from "../core/backup";
 import { toast } from "../core/toast";
 import { usePlannedReminders } from "../native/plannedNotifications";
 import { useFastWidgets } from "../native/fastWidgets";
+import { useFastReminders } from "../native/fastNotifications";
+import { useFastAuto, feelFor } from "../core/fasting";
+import FastFeelSheet from "../components/FastFeelSheet.vue";
 import { watchHealth } from "../native/health";
 import CommandPalette from "./CommandPalette.vue";
 
@@ -36,6 +39,9 @@ const me = useMe(), settings = useSettings();
 // settings are in (null before: the defaults would have the switch on)
 usePlannedReminders(() => (me.data.value ? settings.value.notifications.scheduled : null));
 useFastWidgets(() => !!me.data.value);
+// fasting (optional feature): reminders on the phone, and the schedule's auto-start and auto-end
+useFastReminders(() => (me.data.value ? settings.value.notifications.fasting : null));
+useFastAuto(() => !!me.data.value);
 let checked = false;
 watch(settings, (s) => {
   if (checked || !s) return; checked = true;
@@ -60,6 +66,7 @@ onBeforeUnmount(() => removeEventListener("keydown", key));
   <ActivitySheet v-if="activitySheet" :o="activitySheet" @close="activitySheet = null" />
   <BodySheet v-if="bodySheet" @close="bodySheet = false" />
   <DailySheet v-if="dailySheet" @close="dailySheet = false" />
+  <FastFeelSheet v-if="feelFor" :fast="feelFor" first @close="feelFor = null" />
   <AppearancePanel />
   <CommandPalette v-if="settings.features.palette" />
 </template>

@@ -78,7 +78,7 @@ open the app rather than acting in the background. Next: build in CI (`assembleD
 light and dark, idle and running, and check Start/End from a closed app.
 Widget colours are fixed to the default theme (they don't follow the chosen accent): a possible follow-up.
 
-## Round 2 proposal (owner to choose; nothing here is built)
+## Round 2 proposal (owner chose all 8 on 2026-12-12; built, see "Round 2 built" below)
 Owner's questions (2026-12-12 15:47): is it only a timer? stats during and after? past logs? a one-time timer or a
 lifestyle schedule that always shows time left to fast / to eat, with auto-start and auto-end?
 
@@ -130,3 +130,19 @@ Recommended, lean set (each its own choice; sizes S < M < L):
 Left out on purpose: hour-by-hour body "stages", food and calorie scanning, water tracking, scores, challenges,
 badges and coaching (other features or hype, PLAN.md §10.0).
 Suggested lean set: 1, 3, 4, 5 (and 2 if you want it hands-off).
+
+## Round 2 built (owner 2026-12-12 16:16: "do this, 2, 3, 4, 5, 6, 7, 8", and a log of how each fast felt)
+- Schedule (shared `fastSchedule.ts`, settings `fastSchedule`, off by default): window up to 23 h, start time, days.
+  Fasting ⋮ "Fast on a schedule" / "Edit schedule" opens the sheet; Start fast inside a scheduled window starts from
+  its start, in its window (also from Home, the + menu and widgets through `startLast`).
+- Auto-start and auto-end (`fastAutoStep`, run by `useFastAuto` in Overlays while the app is open; on opening it
+  catches up): logs the latest window since auto went on that no fast covers (whole if already over), marks it
+  `fasts.auto` (migration 058) and ends only those at the scheduled end. Skip: Fasting ⋮ "Skip the fast at ...";
+  cancelling or deleting an auto fast skips its day so it isn't logged again. Widgets don't show the schedule yet.
+- Reminders (`native/fastNotifications.ts`, Settings → Notifications → Fasting, off by default, Android app):
+  "Your 16 h fast is done" and "Eating window closes in 30 min"; ids 9100-9199.
+- Eating window countdown (`fastStatus`): Fasting page status card and Home card, with or without a schedule.
+- Last 7 days dots and days in a row (`fastWeek`, `fastStreak`): calendar days with a fast that reached its length.
+- Last 4 weeks (`fastTrends`): hours per day (BarChart), average fast, % reached, average hunger and energy.
+- How did you feel (migration 059: hunger, energy 1-5, note): asked after End fast, shown and edited on the fast's page.
+- Weight since the first fast: Body weight entries from the one before the first fast, as a line with the change.

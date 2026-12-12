@@ -92,7 +92,7 @@ describe("Goal order", () => {
       backup: { at: "03:00", media: false, keep: 7 }, workout: { confirmSkip: true, autoRest: false } });
     const o = out as unknown as Record<string, unknown>;
     expect("e1rm" in o || "layout" in o).toBe(false);
-    expect(out.notifications).toEqual({ scheduled: false });
+    expect(out.notifications).toEqual({ scheduled: false, fasting: false });
     expect(out.backup).toEqual({ on: true, every: "daily", keep: 7, encrypt: false });
     expect("confirmSkip" in out.workout).toBe(false);
     expect(out.workout.autoRest).toBe(false);

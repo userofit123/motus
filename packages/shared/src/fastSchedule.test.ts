@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+import { FAST_SCHEDULE_DEFAULT, cleanFastSchedule, scheduledStarts, fastStatus, fastAutoStep, fastWeek, fastStreak, fastTrends, type FastSchedule } from "./fastSchedule";
+import type { Fast } from "./fasting";
+
+// times on the device's own clock: 12 Dec 2026 is a Saturday
+const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).getTime();
+const iso = (ms: number) => new Date(ms).toISOString();
+const S: FastSchedule = { ...FAST_SCHEDULE_DEFAULT, on: true, start: "20:00", plan: "16:8", targetH: 16 };
+const fast = (id: string, a: number, b: number | null, targetH = 16, more: Partial<Fast> = {}): Fast => ({ id, startedAt: iso(a), endedAt: b == null ? null : iso(b), targetH, plan: "16:8", ...more });
+
+describe("fasting schedule", () => {
+  it("cleans what was saved: unknown windows, hours past a day, bad days and times, old skips", () => {
+    const c = cleanFastSchedule({ on: true, plan: "36h", start: "25:00", days: [1, 1, 9, 3], skip: ["2026-12-11", "2026-11-01", "x"] }, at(12, 9));
+    expect(c).toMatchObject({ on: true, plan: "16:8", targetH: 16, start: "20:00", days: [1, 3], skip: ["2026-12-11"], auto: false });
+    expect(cleanFastSchedule({ plan: "custom", targetH: 30 }).targetH).toBe(16);
+    expect(cleanFastSchedule({ plan: "custom", targetH: 13 }).targetH).toBe(13);
+    expect(cleanFastSchedule(undefined).on).toBe(false);
+  });
+  it("lists the starts on the chosen days, marking skipped ones", () => {
+    const s = { ...S, days: [6, 0], skip: ["2026-12-13"] };
+    expect(scheduledStarts(s, at(11, 0), at(15, 0))).toEqual([{ at: at(12, 20), day: "2026-12-12", skipped: false }, { at: at(13, 20), day: "2026-12-13", skipped: true }]);
+  });
+  it("says fasting or eating, and for how long", () => {
+    expect(fastStatus(S, [], at(12, 21))).toEqual({ kind: "fast", from: at(12, 20), until: at(13, 12) });
+    expect(fastStatus(S, [fast("a", at(12, 20), at(13, 12))], at(13, 14))).toEqual({ kind: "eat", from: at(13, 12), until: at(13, 20), scheduled: true });
+    // ended early: eating from then until the next start
+    expect(fastStatus(S, [fast("a", at(12, 20), at(13, 9))], at(13, 10))).toEqual({ kind: "eat", from: at(13, 9), until: at(13, 20), scheduled: true });
+    // a skipped day: eating on to the start after it
+    expect(fastStatus({ ...S, skip: ["2026-12-12"] }, [], at(12, 21))).toMatchObject({ kind: "eat", until: at(13, 20) });
+    expect(fastStatus(S, [fast("r", at(12, 20), null)], at(12, 21))).toBeNull();
+    // no schedule: the hours the last window leaves to eat
+    const off = { ...S, on: false };
+    expect(fastStatus(off, [fast("a", at(12, 0), at(12, 16))], at(12, 18))).toEqual({ kind: "eat", from: at(12, 16), until: at(13, 0), scheduled: false });
+    expect(fastStatus(off, [fast("a", at(12, 0), at(12, 16))], at(13, 1))).toBeNull();
+    expect(fastStatus(off, [fast("a", at(10, 0), at(11, 12), 36)], at(11, 13))).toBeNull();
+  });
+  it("logs the latest window since auto went on, ends what it logged, and leaves the person's own fasts alone", () => {
+    const s = { ...S, auto: true, since: iso(at(12, 9)) };
+    expect(fastAutoStep(s, [], at(12, 21))).toEqual({ start: { plan: "16:8", targetH: 16, startedAt: iso(at(12, 20)), endedAt: null } });
+    // closed through the whole window: logged whole
+    expect(fastAutoStep(s, [], at(13, 13))).toEqual({ start: { plan: "16:8", targetH: 16, startedAt: iso(at(12, 20)), endedAt: iso(at(13, 12)) } });
+    expect(fastAutoStep(s, [fast("a", at(12, 20), null, 16, { auto: true })], at(13, 12, 30))).toEqual({ end: { id: "a", endedAt: iso(at(13, 12)) } });
+    expect(fastAutoStep(s, [fast("m", at(12, 20), null)], at(13, 13))).toBeNull();
+    expect(fastAutoStep(s, [fast("a", at(12, 20), at(12, 22), 16, { auto: true })], at(12, 23))).toBeNull();
+    expect(fastAutoStep({ ...s, skip: ["2026-12-12"] }, [], at(12, 21))).toBeNull();
+    expect(fastAutoStep({ ...s, since: iso(at(12, 21)) }, [], at(12, 22))).toBeNull();
+    expect(fastAutoStep({ ...s, auto: false }, [], at(12, 21))).toBeNull();
+  });
+  it("shows the last days and the days in a row that reached their length", () => {
+    const fs = [fast("a", at(9, 20), at(10, 12)), fast("b", at(10, 20), at(11, 12)), fast("c", at(11, 20), at(12, 2))];
+    expect(fastWeek(fs, at(12, 9), 4).map((d) => d.state)).toEqual(["none", "reached", "reached", "short"]);
+    expect(fastStreak(fs, at(12, 9))).toBe(2);
+    expect(fastStreak([...fs, fast("d", at(12, 20), at(13, 12))], at(13, 13))).toBe(1);
+    expect(fastStreak(fs.slice(0, 2), at(11, 13))).toBe(2);
+  });
+  it("splits hours fasted by day and averages the fasts of the period", () => {
+    const fs = [fast("a", at(11, 20), at(12, 12), 16, { hunger: 4, energy: 2 }), fast("b", at(12, 13), at(12, 15), 16, { hunger: 2 })];
+    const t = fastTrends(fs, at(12, 18), 2);
+    expect(t.perDay.map((d) => d.h)).toEqual([4, 14]);
+    expect(t).toMatchObject({ count: 2, avgH: 9, reached: 1, hunger: 3, energy: 2 });
+  });
+});

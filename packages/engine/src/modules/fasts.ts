@@ -4,7 +4,7 @@
 import { FAST_PLANS, CUSTOM_FAST, FAST_MIN_H, FAST_MAX_H } from "@motus/shared";
 import type { Router } from "../router";
 import type { Sql } from "../db";
-import { camel, id, oneOf, numOrNull, isoTime, tzOf } from "../util";
+import { camel, id, oneOf, numOrNull, intOrNull, isoTime, tzOf } from "../util";
 import { HEALTH_SOURCE } from "./health";
 import { uuidv7 } from "../ids";
 import { bad, notFound } from "../errors";
@@ -87,14 +87,28 @@ export function fastRoutes(r: Router) {
     if ((await ctx.q.query("SELECT 1 FROM fasts WHERE ended_at IS NULL LIMIT 1")).rows.length) throw bad(RUNNING);
     const plan = oneOf(b.plan, PLAN_IDS, CUSTOM_FAST);
     const fid = uuidv7(), started = notAhead(isoTime(b.startedAt, new Date().toISOString()), "start");
-    await noOverlap(ctx.q, fid, started, null);
-    await ctx.q.query("INSERT INTO fasts (id, user_id, started_at, target_h, plan) VALUES ($1,$2,$3,$4,$5)", [fid, ctx.userId, started, planHours(plan, b.targetH), plan]).catch(oneRunning(RUNNING));
+    // a whole fast at once: the schedule logging a window the app was closed through (start and end both past)
+    const ended = b.endedAt ? notAhead(isoTime(b.endedAt), "end") : null;
+    if (ended && ended < started) throw bad("A fast can't end before it starts");
+    await noOverlap(ctx.q, fid, started, ended);
+    await ctx.q.query("INSERT INTO fasts (id, user_id, started_at, ended_at, target_h, plan, auto) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+      [fid, ctx.userId, started, ended, planHours(plan, b.targetH), plan, b.auto === true]).catch(oneRunning(RUNNING));
     ctx.changed("fast");
     return one(ctx.q, fid);
   });
-  // a partial edit: end it (endedAt), fix when it started or ended, or change its window
+  // a partial edit: end it (endedAt), fix when it started or ended, change its window, or say how it felt (hunger and
+  // energy 1-5, a note; null clears one)
   r.put("/fasts/:id", async (ctx, p, b) => {
     const f = await one(ctx.q, id(p.id));
+    const rate = (v: unknown, cur: number | null) => {
+      if (v === undefined) return cur;
+      if (v === null) return null;
+      const n = intOrNull(v, 1, 5);
+      if (n == null) throw bad("Pick from 1 to 5");
+      return n;
+    };
+    const hunger = rate(b.hunger, f.hunger), energy = rate(b.energy, f.energy);
+    const note = b.note === undefined ? f.note : typeof b.note === "string" && b.note.trim() ? b.note.trim().slice(0, 1000) : null;
     const plan = b.plan !== undefined ? oneOf(b.plan, PLAN_IDS, CUSTOM_FAST) : f.plan;
     const target = b.plan !== undefined || b.targetH !== undefined ? planHours(plan, b.targetH ?? f.targetH) : f.targetH;
     const started = b.startedAt !== undefined ? notAhead(isoTime(b.startedAt), "start") : new Date(f.startedAt).toISOString();
@@ -102,7 +116,7 @@ export function fastRoutes(r: Router) {
     if (ended && ended < started) throw bad("A fast can't end before it starts");
     if (!ended && f.endedAt && (await ctx.q.query("SELECT 1 FROM fasts WHERE ended_at IS NULL AND id <> $1 LIMIT 1", [f.id])).rows.length) throw bad("Another fast is running");
     await noOverlap(ctx.q, f.id, started, ended);
-    await ctx.q.query("UPDATE fasts SET started_at = $2, ended_at = $3, target_h = $4, plan = $5 WHERE id = $1", [f.id, started, ended, target, plan]).catch(oneRunning("Another fast is running"));
+    await ctx.q.query("UPDATE fasts SET started_at = $2, ended_at = $3, target_h = $4, plan = $5, hunger = $6, energy = $7, note = $8 WHERE id = $1", [f.id, started, ended, target, plan, hunger, energy, note]).catch(oneRunning("Another fast is running"));
     ctx.changed("fast");
     return one(ctx.q, f.id);
   });

@@ -26,8 +26,11 @@ export const DEFAULT_FAST_PLAN = "16:8";
 export const fastPlanName = (plan: string | null | undefined, hours: number) =>
   FAST_PLANS.find((p) => p.id === plan)?.name ?? `Custom ${Math.round(hours * 10) / 10} h`;
 
-/** One fast as the app reads it: endedAt null while it runs. */
-export interface Fast { id: string; startedAt: string; endedAt: string | null; targetH: number; plan: string }
+/** One fast as the app reads it: endedAt null while it runs. auto: logged by the schedule (Fasting → Schedule). hunger
+ *  and energy (1-5) and note: how it felt, said when it ended or later on its page; null when not given. */
+export interface Fast { id: string; startedAt: string; endedAt: string | null; targetH: number; plan: string; auto?: boolean; hunger?: number | null; energy?: number | null; note?: string | null }
+/** How hungry or how full of energy, 1-5, in words (the "How did you feel?" step and the fast's page). */
+export const FEEL_WORDS = ["Very low", "Low", "Medium", "High", "Very high"];
 
 /** Seconds a fast has lasted (until now while it runs). */
 export const fastSeconds = (f: Pick<Fast, "startedAt" | "endedAt">, now: number = Date.now()) =>
