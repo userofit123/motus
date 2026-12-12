@@ -57,7 +57,7 @@ const sched = computed(() => s.value.fastSchedule);
 const now = useFastClock(() => !!running.value || sched.value.on || (!!past.value[0] && Date.now() - Date.parse(past.value[0].endedAt!) < 86400000));
 // with no fast running: fasting in a scheduled window, or eating, with the time left
 const status = computed(() => fastStatus(sched.value, list.value, now.value));
-const stPct = computed(() => (status.value ? Math.min(1, (now.value - status.value.from) / (status.value.until - status.value.from)) : 0));
+const stPct = computed(() => (status.value ? Math.max(0, (status.value.until - now.value) / (status.value.until - status.value.from)) : 0));
 const stLeft = computed(() => (status.value ? fmt.value.dur(Math.max(0, Math.round((status.value.until - now.value) / 1000)), true) : ""));
 
 // "14:05" today, "Tue 14:05" on another day
