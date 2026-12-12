@@ -164,8 +164,8 @@ export function loaded(...qs: Loadable[]): Promise<void> {
 }
 
 /** A change: runs the call, refreshes what it touched on this device at once, and shows any error. */
-export function useChange<A extends unknown[], R>(fn: (...a: A) => Promise<R>, topics: string[]) {
-  const m = useMutation({ mutationFn: (a: A) => fn(...a), onSuccess: () => invalidate(topics), onError: toastError });
+export function useChange<A extends unknown[], R>(fn: (...a: A) => Promise<R>, topics: string[], o: { quiet?: boolean } = {}) {
+  const m = useMutation({ mutationFn: (a: A) => fn(...a), onSuccess: () => invalidate(topics), onError: o.quiet ? undefined : toastError });
   return { run: (...a: A) => m.mutateAsync(a), busy: m.isPending };
 }
 

@@ -9,7 +9,7 @@ import { FAST_PLANS, CUSTOM_FAST, FAST_MIN_H, FAST_MAX_H, DEFAULT_FAST_PLAN, fas
 import { useFasts, useSettings, useMe, loaded, useChange } from "../api/queries";
 import { api } from "../api/client";
 import { confirm } from "../core/ask";
-import { toast } from "../core/toast";
+import { toast, toastError } from "../core/toast";
 import { useFmt } from "../core/format";
 import Icon from "../components/Icon.vue";
 import Ring from "../components/Ring.vue";
@@ -64,10 +64,11 @@ const ago = new Date(Date.now() - 2 * 3600000);
 const startDay = ref(localYmd(ago)), startTime = ref(`${pad(ago.getHours())}:${pad(ago.getMinutes())}`);
 const today = computed(() => localYmd(new Date(now.value)));
 const startErr = ref("");
+watch([earlier, startDay, startTime, plan], () => (startErr.value = ""));
 
 const TOPICS = ["fasts", "goals", "home"];
-const startF = useChange((b: Record<string, unknown>) => api.post("/fasts", b), TOPICS);
-const editF = useChange((id: string, b: Record<string, unknown>) => api.put(`/fasts/${id}`, b), TOPICS);
+const startF = useChange((b: Record<string, unknown>) => api.post("/fasts", b), TOPICS, { quiet: true });
+const editF = useChange((id: string, b: Record<string, unknown>) => api.put(`/fasts/${id}`, b), TOPICS, { quiet: true });
 const delF = useChange((id: string) => api.del(`/fasts/${id}`), TOPICS);
 async function start() {
   startErr.value = "";
@@ -92,7 +93,7 @@ const menuFor = (f: Fast) => [{ label: "Edit times", icon: "edit", run: () => (t
 async function end() {
   const r = running.value; if (!r) return;
   if (!reached.value && !(await confirm("End this fast early?", { text: `${fmt.value.dur(sofar.value, true)} of ${r.targetH} h so far. It is kept as it is.`, ok: "End fast" }))) return;
-  await editF.run(r.id, { endedAt: new Date().toISOString() });
+  try { await editF.run(r.id, { endedAt: new Date().toISOString() }); } catch (e) { toastError(e); return; }
   toast(reached.value ? "Fast done" : "Fast ended");
 }
 async function del(f: Fast) {

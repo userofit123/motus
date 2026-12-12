@@ -47,6 +47,9 @@ describe("fasts", () => {
     // touching or clear of the others is fine
     expect((await send("PUT", `/fasts/${first.id}`, { endedAt: hoursAgo(12) })).status).toBe(200);
     await call("PUT", `/fasts/${first.id}`, { endedAt: hoursAgo(23) });
+    // one ending exactly when the next starts is fine
+    expect((await send("PUT", `/fasts/${first.id}`, { endedAt: second.startedAt })).status).toBe(200);
+    await call("PUT", `/fasts/${first.id}`, { endedAt: hoursAgo(23) });
   });
   it("counts finished fasts in fasting goals, and never as training", async () => {
     const g = await call("POST", "/goals", { metric: "fasts", target: 3, period: "week" });

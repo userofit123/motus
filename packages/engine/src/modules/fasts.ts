@@ -28,7 +28,7 @@ const one = async (q: Sql, fid: string) => {
 };
 
 // two fasts never overlap (a running one reaches to infinity)
-async function noOverlap(q: any, fid: string, start: string, end: string | null) {
+async function noOverlap(q: Sql, fid: string, start: string, end: string | null) {
   if ((await q.query("SELECT 1 FROM fasts WHERE id <> $1 AND started_at < coalesce($3::timestamptz,'infinity') AND coalesce(ended_at,'infinity') > $2 LIMIT 1", [fid, start, end])).rows.length) throw bad("This overlaps another fast");
 }
 
