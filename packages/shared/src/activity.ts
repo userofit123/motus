@@ -75,3 +75,9 @@ export const HEALTH_DELETED_MAX = 10_000;
  *  when, so the pauses stay as long as they were; when they would fill the whole new time they can't all have been
  *  inside it, and none count (the duration is the whole new time, never 0). One rule for the engine and the times sheet. */
 export const pausedWithin = (spanS: number, pausedS: number) => (pausedS > 0 && pausedS < spanS ? pausedS : 0);
+
+/** Meditation is time spent resting, not training (M-302): it stays out of Training time and the Active minutes and
+ *  Training time goals (a goal that names it still counts it), and still shows in the calendar, the day charts and
+ *  Stats → Activities. The Activity score leaves it out with the light types (LIGHT_TYPES, engine health.ts). */
+export const NOT_TRAINING = ["meditation"];
+export const isTraining = (type: string | null | undefined) => !NOT_TRAINING.includes(type ?? "");

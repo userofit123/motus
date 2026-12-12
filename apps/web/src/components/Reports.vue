@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Monthly report and year in review (optional feature): what each month and year added up to.
 import { computed, ref } from "vue";
-import { GROUPS, groupOf, percentChange, isNight, sameSpanBefore, type HomeRecord } from "@motus/shared";
+import { GROUPS, groupOf, percentChange, isNight, sameSpanBefore, isTraining, type HomeRecord } from "@motus/shared";
 import { useStats, useActivityFigures } from "../api/queries";
 import { useFmt, unitOf } from "../core/format";
 import { mins } from "../core/sleep";
@@ -39,7 +39,7 @@ const by = (key: (d: Date) => string, dayKey: (d: string) => string) => computed
     for (const [mu, n] of Object.entries(w.muscles)) { const g = groupOf(mu); if (g !== "other") x.groups.set(g, (x.groups.get(g) ?? 0) + n); }
     if (Number(w.avgHr) > 0) x.whr.push(Number(w.avgHr));
   }
-  for (const a of d.activities) { const x = get(key(new Date(a.startedAt))); x.activities++; x.timeS += a.durationS; x.distM += figures.dist(a) ?? 0; x.days.add(a.startedAt.slice(0, 10)); }
+  for (const a of d.activities) { const x = get(key(new Date(a.startedAt))); x.activities++; if (isTraining(a.type)) x.timeS += a.durationS; x.distM += figures.dist(a) ?? 0; x.days.add(a.startedAt.slice(0, 10)); }
   for (const r of d.records ?? []) m.get(key(new Date(r.at)))?.records.push(r);
   // a day's numbers count in the month (or year) it is a day of, in one that has a report (a workout or an activity);
   // sleep only as a night, not a nap or partial record (as Stats → Sleep averages it)
@@ -96,7 +96,7 @@ const totalsIn = (from: Date, to: Date): Totals => {
   const d = all.data.value as { workouts: StatsWorkout[]; activities: StatsActivity[] } | undefined;
   const inside = (at: string) => { const t = new Date(at); return t >= from && t < to; };
   const ws = (d?.workouts ?? []).filter((w) => inside(w.startedAt)), as = (d?.activities ?? []).filter((a) => inside(a.startedAt));
-  return { workouts: ws.length, timeS: ws.reduce((t, w) => t + w.durationS, 0) + as.reduce((t, a) => t + a.durationS, 0),
+  return { workouts: ws.length, timeS: ws.reduce((t, w) => t + w.durationS, 0) + as.reduce((t, a) => t + (isTraining(a.type) ? a.durationS : 0), 0),
     volumeKg: ws.reduce((t, w) => t + w.volumeKg, 0), days: new Set([...ws, ...as].map((x) => x.startedAt.slice(0, 10))).size };
 };
 // the month or year still going is compared with the one before up to the same day and time (as Stats and Home's This

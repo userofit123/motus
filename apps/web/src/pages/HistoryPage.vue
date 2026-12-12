@@ -7,7 +7,7 @@ const kept: { v: { month: number; sel: string | null } | null } = { v: null };
 // History (requirement 1): a month calendar of workouts, activities and planned days (click a day to list its sessions below, or an entry to open it),
 // or a list. On the phone: a compact month with dots; both show the chosen day's sessions below.
 import { computed, onBeforeUnmount, ref, watch } from "vue";
-import { daysIntoWeek, weekdayOrder } from "@motus/shared";
+import { daysIntoWeek, weekdayOrder, isTraining } from "@motus/shared";
 import { useRoute, useRouter } from "vue-router";
 import { useQuery } from "@tanstack/vue-query";
 import { api } from "../api/client";
@@ -112,7 +112,7 @@ const monthStats = computed(() => {
   const all = inMonth.flatMap(([, v]) => v);
   const done = (x: any) => (x.kind === "workout" && x.status === "completed") || x.kind === "activity";
   const w = all.filter((x) => x.kind === "workout" && x.status === "completed"), a = all.filter((x) => x.kind === "activity");
-  return { workouts: w.length, activities: a.length, timeS: [...w, ...a].reduce((t, x) => t + (x.durationS ?? 0), 0), days: inMonth.filter(([, v]) => v.some(done)).length };
+  return { workouts: w.length, activities: a.length, timeS: [...w, ...a.filter((x) => isTraining(x.type))].reduce((t, x) => t + (x.durationS ?? 0), 0), days: inMonth.filter(([, v]) => v.some(done)).length };
 });
 const planDay = ref<string | null>(null);
 // the chosen day's card (the band's tiles, its hours and its sessions) is CalendarDay, shared with Home; the month asks

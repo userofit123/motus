@@ -1,5 +1,5 @@
 // Stats and the home summary. Sessions come back with their times; the apps group them into days and weeks in their own time zone.
-import { e1rm, GROUPS, WEEKLY_SET_RANGE, liftedKg, LIFTED_SQL, MUSCLE_SETS_SQL, TRACKING_SQL, MIN_NIGHT_H, sameSpanBefore } from "@motus/shared";
+import { e1rm, GROUPS, WEEKLY_SET_RANGE, liftedKg, LIFTED_SQL, MUSCLE_SETS_SQL, TRACKING_SQL, MIN_NIGHT_H, sameSpanBefore, isTraining } from "@motus/shared";
 import type { Router, Ctx } from "../router";
 import type { Sql } from "../db";
 import { camel, startOfDay, tzOf } from "../util";
@@ -140,7 +140,7 @@ export function statsRoutes(r: Router) {
       const ac = acts.filter((x: any) => new Date(x.started_at) >= a && new Date(x.started_at) < b);
       return {
         start: a.toISOString(), workouts: w.length, volumeKg: w.reduce((t, x) => t + x.volumeKg, 0),
-        timeS: w.reduce((t, x) => t + x.durationS, 0) + ac.reduce((t: number, x: any) => t + x.duration_s, 0),
+        timeS: w.reduce((t, x) => t + x.durationS, 0) + ac.filter((x: any) => isTraining(x.type)).reduce((t: number, x: any) => t + x.duration_s, 0),
         walkM: ac.filter((x: any) => x.type === "walk").reduce((t: number, x: any) => t + Number(x.distance_m ?? 0), 0),
       };
     };

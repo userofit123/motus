@@ -329,6 +329,18 @@ describe("activities", () => {
     const { id } = await call("POST", "/activities", { type: "meditation", startedAt: "2026-10-30T07:00:00Z", durationS: 900 });
     expect((await call("GET", "/activities")).find((x: any) => x.id === id)).toMatchObject({ type: "meditation", durationS: 900 });
   });
+  it("leaves meditation out of Training time and the Active minutes goal, but not yoga, and counts it in a goal that names it (M-302)", async () => {
+    // what each counts before, since the file's earlier tests logged this week too
+    const ids = await Promise.all([{ metric: "active_minutes" }, { metric: "activity_minutes" }, { metric: "activity_minutes", scopeId: "meditation" }]
+      .map(async (b) => (await call("POST", "/goals", { target: 150, period: "week", ...b })).id));
+    const now = async () => [...await Promise.all(ids.map(async (id) => (await call("GET", `/goals/${id}`)).progress.current)),
+      (await call("GET", "/home", undefined, { tz: "0" })).thisWeek.timeS / 60];
+    const before = await now(), at = new Date(Date.now() - 60000).toISOString();
+    await call("POST", "/activities", { type: "meditation", startedAt: at, durationS: 1200 });
+    await call("POST", "/activities", { type: "yoga", startedAt: at, durationS: 600 });
+    // yoga's 10 minutes everywhere; meditation's 20 only in the goal that names it
+    expect((await now()).map((v, i) => v - before[i])).toEqual([10, 10, 20, 10]);
+  });
   it("counts steps reported while Pause's or Resume's reading is on its way on the side of the one asked first", () => {
     // nothing on its way: as the recording is now
     expect(stepsPaused(false, null, null)).toBe(false);

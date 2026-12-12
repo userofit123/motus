@@ -1189,6 +1189,8 @@ class MotusHealthPlugin : Plugin() {
         ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_POOL, ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_OPEN_WATER -> "swim"
         ExerciseSessionRecord.EXERCISE_TYPE_YOGA -> "yoga"
         ExerciseSessionRecord.EXERCISE_TYPE_STRETCHING -> "stretching"
+        // watches save a meditation or breathing session as guided breathing (Health Connect has no meditation type)
+        ExerciseSessionRecord.EXERCISE_TYPE_GUIDED_BREATHING -> "meditation"
         ExerciseSessionRecord.EXERCISE_TYPE_ROWING, ExerciseSessionRecord.EXERCISE_TYPE_ROWING_MACHINE -> "rowing"
         ExerciseSessionRecord.EXERCISE_TYPE_ELLIPTICAL -> "elliptical"
         ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING, ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING,

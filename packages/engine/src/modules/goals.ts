@@ -2,7 +2,7 @@
 // Progress is worked out from the data each time, so editing a past workout moves the goal too.
 // Weeks, months and days follow the app's calendar (tz = its getTimezoneOffset(), as for /home and /achievements), not
 // the process's: the server runs in UTC and the copy on a device in the person's zone, and both must agree.
-import { e1rm, GROUPS, LIFTED_SQL, MUSCLE_SETS_SQL, bodyMeasure, bodyUnit, bodyGoalDirection, goalDaysOf, orderGoals, goalAutoTitle, goalTypes, typesName, GOAL_METRICS, MIN_NIGHT_H, fastPlanName, duration, type Goal, type GoalProgress, type Settings } from "@motus/shared";
+import { e1rm, GROUPS, LIFTED_SQL, MUSCLE_SETS_SQL, bodyMeasure, bodyUnit, bodyGoalDirection, goalDaysOf, orderGoals, goalAutoTitle, goalTypes, typesName, GOAL_METRICS, MIN_NIGHT_H, NOT_TRAINING, fastPlanName, duration, type Goal, type GoalProgress, type Settings } from "@motus/shared";
 import type { Router, Ctx } from "../router";
 import type { Sql } from "../db";
 import { camel, id, str, numOrNull, oneOf, dateStr, startOfDay, tzOf, visible } from "../util";
@@ -57,9 +57,11 @@ async function valueFor(q: Sql, g: Goal, w: Window, s: Settings, now: Date, tzMi
     case "workouts": return one(`SELECT count(*) v FROM workouts w WHERE ${done}`, P);
     case "volume": return one(`SELECT coalesce(sum(${LIFTED_SQL}),0) v FROM workout_sets s JOIN workout_exercises we ON we.id=s.workout_exercise_id JOIN workouts w ON w.id=we.workout_id
       JOIN exercises e ON e.id=we.exercise_id WHERE ${done} AND s.done AND s.kind<>'warmup'`, P);
+    // meditation isn't training (NOT_TRAINING), so active minutes and a Training time goal over every activity leave it
+    // out; a goal that names it counts it
     case "active_minutes":
       return (await one(`SELECT coalesce(sum(extract(epoch FROM w.ended_at - w.started_at) - w.paused_s),0)/60 v FROM workouts w WHERE ${done}`, P))
-        + (await one(`SELECT coalesce(sum(duration_s),0)/60 v FROM activities WHERE started_at >= $1 AND started_at < $2`, P));
+        + (await one(`SELECT coalesce(sum(duration_s),0)/60 v FROM activities WHERE started_at >= $1 AND started_at < $2 AND type <> ALL($3::text[])`, [...P, NOT_TRAINING]));
     case "streak_weeks": return currentStreak(q, s, now, tzMin);
     case "routine_count": return one(`SELECT count(*) v FROM workouts w WHERE ${done} AND w.routine_id = $3`, [...P, g.scopeId]);
     case "routine_duration": return one(`SELECT coalesce(min(extract(epoch FROM w.ended_at - w.started_at) - w.paused_s)/60, 0) v FROM workouts w WHERE ${done} AND w.routine_id = $3`, [...P, g.scopeId]);
@@ -98,7 +100,8 @@ async function valueFor(q: Sql, g: Goal, w: Window, s: Settings, now: Date, tzMi
       return w + a;
     }
     case "activity_count": return one(`SELECT count(*) v FROM activities WHERE started_at >= $1 AND started_at < $2 AND ($3::text[] IS NULL OR type = ANY($3::text[]))`, [...P, anyType]);
-    case "activity_minutes": return (await one(`SELECT coalesce(sum(duration_s),0) v FROM activities WHERE started_at >= $1 AND started_at < $2 AND ($3::text[] IS NULL OR type = ANY($3::text[]))`, [...P, anyType])) / 60;
+    case "activity_minutes": return (await one(`SELECT coalesce(sum(duration_s),0) v FROM activities WHERE started_at >= $1 AND started_at < $2
+      AND ($3::text[] IS NULL AND type <> ALL($4::text[]) OR type = ANY($3::text[]))`, [...P, anyType, NOT_TRAINING])) / 60;
     // steps are kept by calendar day, so they take the window's days rather than its instants; days with none don't count
     case "steps_avg": { const days = await stepsByDay(q, w.fromDay, w.toDay, tzMin); return days.length ? days.reduce((t, d) => t + d.value, 0) / days.length : 0; }
     // sleep is filed under the day woken up on; days without it don't count, as for steps, nor do naps and partial
@@ -199,14 +202,16 @@ async function goalLog(q: Sql, g: Goal, w: Window, tzMin: number): Promise<{ kin
   const wk = async (extra = "", params: unknown[] = []) => (await q.query(
     `SELECT w.id, w.name, w.started_at, extract(epoch FROM w.ended_at - w.started_at) - w.paused_s AS dur FROM workouts w WHERE ${done} ${extra} ORDER BY w.started_at DESC LIMIT 60`, [...P, ...params]))
     .rows.map((r: any) => ({ kind: "workout", id: r.id, name: r.name, at: r.started_at, durationS: r.dur == null ? null : Math.round(Number(r.dur)) }));
-  const acts = async (types: string[] | null) => (await q.query(
-    `SELECT id, type, name, started_at, duration_s, distance_m, source, route IS NOT NULL AS has_route FROM activities WHERE started_at >= $1 AND started_at < $2 AND ($3::text[] IS NULL OR type = ANY($3::text[])) ORDER BY started_at DESC LIMIT 60`, [...P, types]))
+  // training: every type but those that aren't training (as valueFor counts them), when no type is chosen
+  const acts = async (types: string[] | null, training = false) => (await q.query(
+    `SELECT id, type, name, started_at, duration_s, distance_m, source, route IS NOT NULL AS has_route FROM activities WHERE started_at >= $1 AND started_at < $2
+      AND ($3::text[] IS NULL AND type <> ALL($4::text[]) OR type = ANY($3::text[])) ORDER BY started_at DESC LIMIT 60`, [...P, types, training ? NOT_TRAINING : []]))
     .rows.map((r: any) => ({ kind: "activity", id: r.id, name: r.name ?? "", type: r.type, at: r.started_at, durationS: r.duration_s, distanceM: r.distance_m == null ? null : Number(r.distance_m), source: r.source, hasRoute: r.has_route }));
   const both = (a: any[], b: any[]) => [...a, ...b].sort((x, y) => String(y.at).localeCompare(String(x.at))).slice(0, 60);
   const chosen = goalTypes(g.scopeId), types = chosen.filter((t) => t !== "workout");
   switch (g.metric) {
     case "workouts": case "volume": return wk();
-    case "active_minutes": return both(await wk(), await acts(null));
+    case "active_minutes": return both(await wk(), await acts(null, true));
     case "routine_count": case "routine_duration": case "routine_volume": return wk("AND w.routine_id = $3", [g.scopeId]);
     case "muscle_sets": case "muscle_sessions": {
       const muscles = GROUPS.find((x) => x.id === g.scopeId)?.muscles ?? [g.scopeId];
@@ -214,7 +219,8 @@ async function goalLog(q: Sql, g: Goal, w: Window, tzMin: number): Promise<{ kin
         AND (e.primary_muscles && $3::text[] OR e.secondary_muscles && $3::text[]))`, [muscles]);
     }
     case "sessions": return !chosen.length ? both(await wk(), await acts(null)) : !types.length ? wk() : chosen.includes("workout") ? both(await wk(), await acts(types)) : acts(types);
-    case "activity_distance": case "activity_count": case "activity_minutes": return acts(chosen.length ? types : null);
+    case "activity_distance": case "activity_count": return acts(chosen.length ? types : null);
+    case "activity_minutes": return acts(chosen.length ? types : null, true);
     case "max_weight": case "e1rm": case "max_reps": case "max_duration": case "exercise_count":
       return (await exerciseSessions(q, g.scopeId!, 60)).filter((x) => x.startedAt >= w.from && x.startedAt < w.to).map((x) => ({
         kind: "workout", id: x.workoutId, name: x.workoutName, at: x.startedAt,

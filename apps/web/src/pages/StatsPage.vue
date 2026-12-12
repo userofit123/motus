@@ -4,7 +4,7 @@
 // /stats?tab=body, the old Body tab, is sent there (router.ts).
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { GROUPS, muscleName, weekStartOf, weekStartDate, daysIntoWeek, weekdayOrder, statsPeriod, STATS_PERIODS, ymd, type StatsPeriod, WEEKLY_SET_RANGE, num, percentChange } from "@motus/shared";
+import { GROUPS, muscleName, weekStartOf, weekStartDate, daysIntoWeek, weekdayOrder, statsPeriod, STATS_PERIODS, ymd, type StatsPeriod, WEEKLY_SET_RANGE, num, percentChange, isTraining } from "@motus/shared";
 import { useStats, useHealthScores, useReadiness, useSettings, useAchievements, useGoals, useHealthAvailable, useTypeName, useActivityFigures, loaded } from "../api/queries";
 import { useFmt, unitOf, localYmd, activityIcon } from "../core/format";
 import { startOpen } from "../core/ui";
@@ -84,7 +84,7 @@ const TABS = computed(() => [["overview", "Overview"], ["routines", "Routines"],
 // an activity's distance only where its type tracks it, as its page shows it
 const figures = useActivityFigures(), distOf = (a: any) => figures.dist(a) ?? 0;
 const totals = (x: any) => x ? {
-  workouts: x.workouts.length, timeS: x.workouts.reduce((a: number, w: any) => a + w.durationS, 0) + x.activities.reduce((a: number, w: any) => a + w.durationS, 0),
+  workouts: x.workouts.length, timeS: x.workouts.reduce((a: number, w: any) => a + w.durationS, 0) + x.activities.reduce((a: number, w: any) => a + (isTraining(w.type) ? w.durationS : 0), 0),
   volumeKg: x.workouts.reduce((a: number, w: any) => a + w.volumeKg, 0), sets: x.workouts.reduce((a: number, w: any) => a + w.sets, 0),
   activities: x.activities.length, distM: x.activities.reduce((a: number, w: any) => a + distOf(w), 0),
   days: new Set([...x.workouts, ...x.activities].map((w: any) => localYmd(new Date(w.startedAt)))).size,
@@ -107,7 +107,7 @@ const weeks = computed(() => {
   for (; w <= last; w = new Date(w.getFullYear(), w.getMonth(), w.getDate() + 7)) keys.push(ymd(w));
   for (const k of keys.slice(-104)) m.set(k, { workouts: 0, sets: 0, volumeKg: 0, muscles: {} as Record<string, number>, timeS: 0 });
   for (const w of d.value.workouts) { const k = weekStartOf(new Date(w.startedAt), s.value.firstDay); const x = m.get(k); if (!x) continue; x.workouts++; x.sets += w.sets; x.volumeKg += w.volumeKg; x.timeS += w.durationS; for (const [mm, v] of Object.entries(w.muscles as Record<string, number>)) x.muscles[mm] = (x.muscles[mm] ?? 0) + v; }
-  for (const a of d.value.activities) { const x = m.get(weekStartOf(new Date(a.startedAt), s.value.firstDay)); if (x) x.timeS += a.durationS; }
+  for (const a of d.value.activities) { const x = m.get(weekStartOf(new Date(a.startedAt), s.value.firstDay)); if (x && isTraining(a.type)) x.timeS += a.durationS; }
   return [...m].map(([k, v]) => ({ week: k, ...v }));
 });
 const wlabel = (k: string) => fmt.value.date(k, { day: "numeric", month: "short" });

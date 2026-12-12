@@ -1,10 +1,11 @@
 <script setup lang="ts">
 // A finished workout's or activity's band data in one card ("Heart rate", "From your band" under it), from the saved band records rather than a live read: the
-// heart rate's average and highest, then whatever else was saved for the time as a report's tiles (Stats → Heart's day):
+// heart rate's average, lowest and highest, then whatever else was saved for the time as a report's tiles (Stats → Heart's day):
 // a workout's active calories and heart rate recovery (how far it fell in a minute of rest), an activity's band speed or
-// pace (when the activity has none of its own) and cadence. Under them the heart rate over the session with each set
+// pace (when the activity has none of its own) and cadence, and the HRV and breathing rate the watch read meanwhile (a
+// meditation's, M-302). Under them the heart rate over the session with each set
 // shaded on it in the workout's colour and each rest after one in a quieter grey (a reading names its set or "Rest"), switchable
-// to the speed or pace and the cadence when the watch saved those, and the time in each heart rate zone. Only what
+// to the speed or pace, the cadence, the HRV and the breathing rate when the watch saved those, and the time in each heart rate zone. Only what
 // there is: no records and no kept series leaves the tiles alone, nothing at all leaves no card.
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
@@ -33,6 +34,8 @@ const ok = computed(() => props.to > props.from);
 const ys = computed(() => props.samples.map((p) => p[1]));
 const avg = computed(() => (ys.value.length ? Math.round(ys.value.reduce((t, v) => t + v, 0) / ys.value.length) : props.avg != null ? Math.round(props.avg) : null));
 const max = computed(() => (ys.value.length ? Math.max(...ys.value) : props.max != null ? Math.round(props.max) : null));
+// the lowest only from the samples: a session keeps no lowest of its own
+const min = computed(() => (ys.value.length ? Math.min(...ys.value) : null));
 
 // the band's active calories over the session: each record's share of it by time (a record can run past either end),
 // one app's (the most): two apps writing the same band's calories (or the phone's estimate beside the band's) would
@@ -57,15 +60,16 @@ const kcal = computed(() => {
 });
 
 // an activity's speed and cadence, asked for only when its days have them (older servers don't know the kinds at all)
-const MOTION = ["speed", "steps_cadence", "cycling_cadence"];
+// motion only for an activity; HRV and breathing for any session, read only on days that have them
+const MOTION = ["speed", "steps_cadence", "cycling_cadence"], CALM = ["hrv", "resp_rate"];
 const motionQ = useQuery({
-  queryKey: computed(() => ["readings", "session", "motion", props.from, props.to]),
+  queryKey: computed(() => ["readings", "session", props.motion ? "motion" : "calm", props.from, props.to]),
   queryFn: async () => {
     const day = 86400000, has = await bandTypesOn(ymd(new Date(props.from - day)), ymd(new Date(props.to + day)));
-    const want = MOTION.filter((t) => has.has(t));
+    const want = [...(props.motion ? MOTION : []), ...CALM].filter((t) => has.has(t));
     return want.length ? bandRecords(want.join(","), range.value.a, range.value.b) : [];
   },
-  enabled: computed(() => !!props.motion && ok.value),
+  enabled: ok,
   retry: false,
 });
 // one type's values over the session, [unix seconds, value]: a record's samples, else its one value at its start
@@ -86,6 +90,8 @@ const mean = (xs: [number, number][]) => xs.reduce((t, p) => t + p[1], 0) / xs.l
 const speed = computed(() => seriesOf("speed"));
 const asPace = (mps: number) => 1 / fromM(mps, fmt.value.du);
 const paced = computed(() => (props.motion === "pace" ? speed.value.filter((p) => p[1] >= 0.3) : speed.value));
+const hrv = computed(() => seriesOf("hrv"));
+const breath = computed(() => seriesOf("resp_rate"));
 const cadence = computed(() => { const s = seriesOf("steps_cadence"); return s.length ? { pts: s, unit: "steps/min" } : (() => { const c = seriesOf("cycling_cadence"); return c.length ? { pts: c, unit: "rpm" } : null; })(); });
 
 // recovery over the rests, from the samples: a fall of 20 bpm or more in the first minute is the commonly cited good one
@@ -95,7 +101,7 @@ const recovery = computed(() => (props.sets?.length ? restRecovery(props.samples
 type Tile = { key: string; icon: string; label: string; value: string; unit: string; sub: string; tone?: string };
 const tiles = computed(() => {
   const out: Tile[] = [], f = fmt.value;
-  if (avg.value != null) out.push({ key: "hr", icon: "heart", label: "Average", value: String(avg.value), unit: "bpm", sub: max.value != null ? `up to ${max.value}` : "during the session" });
+  if (avg.value != null) out.push({ key: "hr", icon: "heart", label: "Average", value: String(avg.value), unit: "bpm", sub: max.value == null ? "during the session" : min.value != null ? `range ${min.value}-${max.value}` : `up to ${max.value}` });
   if (props.kcal && kcal.value > 0) out.push({ key: "kcal", icon: "flame", label: "Active calories", value: f.num(kcal.value, 0), unit: "kcal", sub: "during the workout" });
   const r = recovery.value;
   if (r) out.push({ key: "rec", icon: "heartDown", label: "Recovery", value: String(Math.abs(r.drop)), unit: "bpm",
@@ -106,6 +112,8 @@ const tiles = computed(() => {
       : { key: "spd", icon: "speed", label: "Average speed", value: f.num(fromM(mean(paced.value) * 3600, f.du), 1), unit: `${f.du}/h`, sub: "while moving" });
   const c = cadence.value;
   if (c) out.push({ key: "cad", icon: "cadence", label: "Average cadence", value: f.num(mean(c.pts), 0), unit: c.unit, sub: "while moving" });
+  if (hrv.value.length) out.push({ key: "hrv", icon: "wave", label: "HRV", value: f.num(mean(hrv.value), 0), unit: "ms", sub: "average during the session" });
+  if (breath.value.length) out.push({ key: "br", icon: "gauge", label: "Breathing rate", value: f.num(mean(breath.value), 0), unit: "breaths/min", sub: "average during the session" });
   return out;
 });
 // where it all came from, under the title, in the same words as the activity's tiles ("From your watch")
@@ -127,11 +135,14 @@ const curves = computed(() => {
     ? { key: "spd", name: "Pace", points: pts(paced.value, asPace), fmt: (v) => f.clock(v) }
     : { key: "spd", name: "Speed", points: pts(paced.value, (v) => fromM(v * 3600, f.du)), fmt: (v) => f.num(v, 1) });
   if (cadence.value && cadence.value.pts.length > 1) out.push({ key: "cad", name: "Cadence", points: pts(cadence.value.pts, (v) => v), fmt: (v) => f.num(v, 0) });
+  if (hrv.value.length > 1) out.push({ key: "hrv", name: "HRV", points: pts(hrv.value, (v) => v), fmt: (v) => f.num(v, 0) });
+  if (breath.value.length > 1) out.push({ key: "br", name: "Breathing", points: pts(breath.value, (v) => v), fmt: (v) => f.num(v, 0) });
   return out;
 });
 const pick = ref("hr");
 const curve = computed(() => curves.value.find((c) => c.key === pick.value) ?? curves.value[0] ?? null);
-const unitOf = (k: string) => (k === "hr" ? "bpm" : k === "cad" ? cadence.value?.unit ?? "" : props.motion === "pace" ? `/${fmt.value.du}` : `${fmt.value.du}/h`);
+const unitOf = (k: string) => (k === "hr" ? "bpm" : k === "cad" ? cadence.value?.unit ?? "" : k === "hrv" ? "ms" : k === "br" ? "breaths/min"
+  : props.motion === "pace" ? `/${fmt.value.du}` : `${fmt.value.du}/h`);
 // each set in the workout's colour and each rest after one in a quiet grey with no strip, so the two tell apart
 const REST_COLOR = "var(--tx2)";
 const shade = computed(() => (curve.value?.key === "hr" ? (props.sets ?? []).flatMap((x) => [{ a: x.a * 1000, b: x.b * 1000, name: x.name, color: props.color },
