@@ -4,7 +4,7 @@
 // (no reminder waiting, no goal due soon, no program running) stays away until it has; feature blocks need their feature.
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
-import { num, percentChange, weekStartDate, orderGoals, dismissalPatch, HOME_BLOCKS, GLANCE_RINGS, ageOf, stepsTarget, sleepRange, fastPlanName, fastSeconds, fastReached, fastStatus, nextFastWindow, type Goal, type HomeData, type HomeSuggestion, type HomePlan, type HomeRecord, type HomeGroup, type HomeWeek, type ScoreKey, type GlanceRing } from "@motus/shared";
+import { num, percentChange, weekStartDate, orderGoals, dismissalPatch, HOME_BLOCKS, GLANCE_RINGS, ageOf, stepsTarget, sleepRange, fastPlanName, fastSeconds, fastReached, fastProgress, fastStatus, nextFastWindow, type Goal, type HomeData, type HomeSuggestion, type HomePlan, type HomeRecord, type HomeGroup, type HomeWeek, type ScoreKey, type GlanceRing } from "@motus/shared";
 import { useCalendar, useHome, useSettings, saveSettings, useAchievements, useGoals, useHealthAvailable, useHealthDay, useReadiness, useHealthScores, useSleep, useDaily, useTypeName, loaded, type HealthAvailable, type ReadinessPart, type ReadinessBuilding } from "../api/queries";
 import { api } from "../api/client";
 import { invalidate, queryClient } from "../api/live";
@@ -104,7 +104,8 @@ const fa = useFastActions();
 // schedule has closed, so it stops then)
 const fastNow = useFastClock((t) => !!fa.running.value || (fa.on.value && fastStatus(s.value.fastSchedule, fa.list.value, t) != null));
 const fastSt = computed(() => (fa.on.value ? fastStatus(s.value.fastSchedule, fa.list.value, fastNow.value) : null));
-const fastSoFar = computed(() => (fa.running.value ? fastSeconds(fa.running.value, fastNow.value) : 0));
+// the running fast as its timer shows it: time left (or past its length), when it ends and when it started
+const fastP = computed(() => (fa.running.value ? fastProgress(fa.running.value, fastNow.value) : null));
 const fastWindow = computed(() => { const f = fa.running.value ?? nextFastWindow(s.value.fastSchedule, s.value.fastWindow, fa.last.value); return fastPlanName(f.plan, f.targetH); });
 // "14:05" today, "Tue 14:05" on another day (as the Fasting page)
 
@@ -710,15 +711,15 @@ await loaded(home, ach, avail, hDay, ready, nightsQ, dailyQ, todayCal);
         <div v-else-if="id === 'fasting'" class="card hb sz-m click has-cover" :data-solo="solo.has(id) || undefined">
           <button class="cover" aria-label="Open Fasting" @click="go(fa.running.value ? `/fasting/${fa.running.value.id}` : '/fasting')" />
           <div class="ch"><span class="bi"><Icon name="clock" :size="15" /></span><span class="t grow">Fasting</span><span class="tiny">{{ fastWindow }}</span></div>
-          <div v-if="fa.running.value" class="row">
-            <Ring :pct="fastSoFar / (fa.running.value.targetH * 3600)" :size="40" :done="fastReached(fa.running.value, fastNow)" />
-            <div class="grow" style="min-width:0"><div class="big">{{ fmt.dur(fastSoFar, true) }}<small>of {{ fa.running.value.targetH }} h</small></div>
-              <div class="tiny ellipsis">{{ fastReached(fa.running.value, fastNow) ? "Length reached" : `Ends ${fastWhenAt(fmt, new Date(fa.running.value.startedAt).getTime() + fa.running.value.targetH * 3600000, fastNow)}` }}</div></div>
+          <div v-if="fa.running.value && fastP" class="row">
+            <Ring :pct="Math.min(1, fastP.pct)" :size="40" :done="fastP.reached" />
+            <div class="grow" style="min-width:0"><div class="big">{{ fmt.dur(fastP.reached ? fastP.over : fastP.left, true) }}<small>{{ fastP.reached ? `past ${fmt.num(fa.running.value.targetH, 1)} h` : "left to fast" }}</small></div>
+              <div class="tiny ellipsis">{{ `${fastP.reached ? "Reached" : "Ends"} ${fastWhenAt(fmt, fastP.endsAt, fastNow)} · Started ${fastWhenAt(fmt, fastP.startedAt, fastNow)}` }}</div></div>
             <button class="btn s o keep over" :disabled="fa.busy.value" @click="fa.end()">End</button></div>
           <div v-else-if="fastSt" class="row">
             <Ring :pct="Math.min(1, (fastNow - fastSt.from) / (fastSt.until - fastSt.from))" :size="40" />
             <div class="grow" style="min-width:0"><div class="big">{{ fmt.dur(Math.max(0, Math.round((fastSt.until - fastNow) / 1000)), true) }}<small>{{ fastSt.kind === "fast" ? "left to fast" : "left to eat" }}</small></div>
-              <div class="tiny ellipsis">{{ fastSt.kind === "fast" ? `Fasting since ${fastWhenAt(fmt, fastSt.from, fastNow)}` : fastSt.scheduled ? nextFastParts(fmt, fastSt.until, s.fastSchedule.targetH, fastNow).join(", ") : `Eating window closes ${fastWhenAt(fmt, fastSt.until, fastNow)}` }}</div></div>
+              <div class="tiny ellipsis">{{ fastSt.kind === "fast" ? `Ends ${fastWhenAt(fmt, fastSt.until, fastNow)} · Started ${fastWhenAt(fmt, fastSt.from, fastNow)}` : fastSt.scheduled ? nextFastParts(fmt, fastSt.until, s.fastSchedule.targetH, fastNow).join(" · ") : `Closes ${fastWhenAt(fmt, fastSt.until, fastNow)}` }}</div></div>
             <button class="btn s o keep over" :disabled="fa.busy.value" @click="fa.startNext()">Start</button></div>
           <div v-else class="row">
             <Ring :pct="fa.last.value ? fastSeconds(fa.last.value) / (fa.last.value.targetH * 3600) : 0" :size="40" :done="!!fa.last.value && fastReached(fa.last.value)" />

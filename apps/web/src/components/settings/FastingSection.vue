@@ -4,7 +4,7 @@
 // The Fasting page is where fasts are started, ended and looked back on; its header opens this section.
 import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import { FAST_PLAN_OPTS, FAST_PLANS, CUSTOM_FAST, FAST_MIN_H, FAST_MAX_H, fastPlanName, fastWindowRange } from "@motus/shared";
+import { FAST_PLAN_OPTS, FAST_PLANS, CUSTOM_FAST, FAST_MIN_H, FAST_MAX_H, fastPlanName } from "@motus/shared";
 import { useSettings, saveSettings } from "../../api/queries";
 import { useFmt } from "../../core/format";
 import { featurePatch } from "../../core/workoutPrefs";
@@ -12,6 +12,7 @@ import { fastDaysText } from "../../core/fasting";
 import ChoiceTiles from "../ChoiceTiles.vue";
 import NumStep from "../NumStep.vue";
 import FastScheduleSheet from "../FastScheduleSheet.vue";
+import FastWindowBar from "../FastWindowBar.vue";
 
 const router = useRouter();
 const s = useSettings(), fmt = useFmt();
@@ -31,13 +32,13 @@ const win = computed({
 });
 const sched = computed(() => s.value.fastSchedule);
 
-// "16:8 · Fast 22:00 - 14:00 · Eat 14:00 - 22:00 · Every day · Starts and ends by itself"
+// "16:8 · Every day · Starts and ends by itself", then the day as a bar with the fasting and eating times (as the
+// Fasting page's "Your setup")
 const scheduling = ref(false);
 const schedText = computed(() => {
   const c = sched.value;
   if (!c.on) return "Off. Fast at the same time on the days you pick, and see how long is left to fast or eat.";
-  const w = fastWindowRange(c, (hm) => fmt.value.time(new Date(`2000-01-01T${hm}`).toISOString()));
-  return `${fastPlanName(c.plan, c.targetH)} · Fast ${w.fast} · Eat ${w.eat} · ${fastDaysText(fmt.value, c.days, s.value.firstDay)} · ${c.auto ? "Starts and ends by itself" : "You start and end each fast"}`;
+  return `${fastPlanName(c.plan, c.targetH)} · ${fastDaysText(fmt.value, c.days, s.value.firstDay)} · ${c.auto ? "Starts and ends by itself" : "You start and end each fast"}`;
 });
 </script>
 
@@ -59,6 +60,7 @@ const schedText = computed(() => {
   <div class="sh"><h2>Schedule</h2></div>
   <div class="card">
     <div class="li"><div class="grow"><div class="t">Fast on a schedule</div><div class="s">{{ schedText }}</div></div><button class="qb acc" @click="scheduling = true">{{ sched.on ? "Edit" : "Set up" }}</button></div>
+    <FastWindowBar v-if="sched.on" class="fs-bar" :target-h="sched.targetH" :start="sched.start" />
   </div>
   <p v-if="sched.on" class="tiny">Skip a day or end a fast early on the <button class="lnk inl" @click="router.push('/fasting')">Fasting page</button>.</p>
 
@@ -76,3 +78,8 @@ const schedText = computed(() => {
   </div>
   <FastScheduleSheet v-if="scheduling" @close="scheduling = false" />
 </template>
+
+<style scoped>
+/* the schedule's day under its row, on the row's left edge */
+.fs-bar { margin-top: var(--hg); }
+</style>

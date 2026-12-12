@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FAST_SCHEDULE_DEFAULT, fastWindowRange, cleanFastSchedule, scheduledStarts, fastStatus, fastAutoStep, fastWeek, fastStreak, fastTrends, fastPeriod, type FastSchedule } from "./fastSchedule";
-import { cleanFastWindow, nextFastWindow, type Fast } from "./fasting";
+import { cleanFastWindow, nextFastWindow, fastProgress, type Fast } from "./fasting";
 
 // times on the device's own clock: 12 Dec 2026 is a Saturday
 const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).getTime();
@@ -151,5 +151,24 @@ describe("a schedule's window in words", () => {
   it("uses the person's clock", () => {
     const t12 = (h: string) => { const n = Number(h.slice(0, 2)); return `${n % 12 || 12}:${h.slice(3)} ${n < 12 ? "AM" : "PM"}`; };
     expect(fastWindowRange({ start: "22:00", targetH: 16 }, t12)).toEqual({ fast: "10:00 PM - 2:00 PM", eat: "2:00 PM - 10:00 PM" });
+  });
+});
+
+describe("a fast's progress", () => {
+  const f = { startedAt: "2026-12-12T22:00:00.000Z", endedAt: null, targetH: 16 };
+  const at = (iso: string) => Date.parse(iso);
+  it("counts the time so far and the time left, and when it ends", () => {
+    const p = fastProgress(f, at("2026-12-13T10:00:00.000Z"));
+    expect(p).toMatchObject({ sofar: 12 * 3600, left: 4 * 3600, over: 0, pct: 0.75, reached: false });
+    expect(p.endsAt).toBe(at("2026-12-13T14:00:00.000Z"));
+  });
+  it("counts the time past its length once reached", () => {
+    expect(fastProgress(f, at("2026-12-13T14:45:00.000Z"))).toMatchObject({ left: 0, over: 45 * 60, reached: true });
+  });
+  it("stands where an ended fast ended", () => {
+    expect(fastProgress({ ...f, endedAt: "2026-12-13T08:00:00.000Z" }, at("2026-12-14T00:00:00.000Z"))).toMatchObject({ sofar: 10 * 3600, left: 6 * 3600, reached: false });
+  });
+  it("takes a custom length in part hours", () => {
+    expect(fastProgress({ ...f, targetH: 13.5 }, at("2026-12-12T22:00:00.000Z"))).toMatchObject({ endsAt: at("2026-12-13T11:30:00.000Z"), left: 13.5 * 3600, pct: 0 });
   });
 });

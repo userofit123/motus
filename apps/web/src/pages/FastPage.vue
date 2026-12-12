@@ -3,7 +3,8 @@
 // lasted, the length aimed for, how much of it was reached, and the eating window that followed until the next fast),
 // then the band's data over its time: the heart rate as a workout's page shows it (SessionHeart), and the nights slept
 // inside it with that morning's resting heart rate and HRV. Read from what the band already saved; nothing is stored
-// for it. A running fast's page counts on live and reads the band up to now. Edit times, change window and delete in ⋮.
+// for it. A running fast's page shows the Fasting page's timer (time left, when it ends, time so far) with End fast in
+// place of the tiles, and reads the band up to now. Edit times, change window and delete in ⋮.
 // How it felt (hunger, energy, a note; asked when it ended) shows under the tiles and is changed with Edit.
 // A fast is nutrition, not training: nothing here counts toward workouts, activities or their scores.
 import { computed, ref, watch } from "vue";
@@ -13,7 +14,7 @@ import { FAST_PLAN_OPTS, fastPlanName, fastSeconds, fastReached, type Fast } fro
 import { useFasts, useSettings, useMe, loaded, useChange } from "../api/queries";
 import { api } from "../api/client";
 import { goBack } from "../core/leave";
-import { FAST_TOPICS, useFastClock, skipIfAuto } from "../core/fasting";
+import { FAST_TOPICS, useFastActions, useFastClock, skipIfAuto } from "../core/fasting";
 import { confirm } from "../core/ask";
 import { toast } from "../core/toast";
 import { useFmt } from "../core/format";
@@ -22,6 +23,7 @@ import Menu from "../components/Menu.vue";
 import DotLine from "../components/DotLine.vue";
 import FeelScale from "../components/FeelScale.vue";
 import FastWindowSheet from "../components/FastWindowSheet.vue";
+import FastTimer from "../components/FastTimer.vue";
 import SessionHeart from "../components/SessionHeart.vue";
 import FastTimesSheet from "../components/FastTimesSheet.vue";
 import FastFeelSheet from "../components/FastFeelSheet.vue";
@@ -30,6 +32,8 @@ const route = useRoute(), router = useRouter();
 const s = useSettings(), me = useMe();
 const fmt = useFmt();
 const fasts = useFasts();
+// End fast ends the one fast running, which is this one while its page shows the timer
+const { end, busy: ending } = useFastActions();
 watch(() => !!me.data.value && !s.value.features.fasting, (off) => { if (off) router.replace("/"); }, { immediate: true });
 
 const list = computed(() => (fasts.data.value ?? []) as Fast[]);
@@ -69,28 +73,28 @@ const secs = computed(() => (f.value ? fastSeconds(f.value, now.value) : 0));
 const pct = computed(() => (f.value ? Math.floor((secs.value / (f.value.targetH * 3600)) * 100) : 0));
 const name = computed(() => (f.value ? `${fastPlanName(f.value.plan, f.value.targetH)} fast` : ""));
 const hint = computed(() => FAST_PLAN_OPTS.find((p) => p.value === f.value?.plan)?.hint ?? "");
-// "Tue 2 Dec 20:00 - Wed 3 Dec 12:00", or one day's "20:00 - 23:00"; a running one "from 20:00"
+// "Tue 2 Dec 20:00 - Wed 3 Dec 12:00", or one day's "20:00 - 23:00"; a running one its day (the timer has the times)
 const day = (iso: string) => fmt.value.date(iso, { weekday: "short", day: "numeric", month: "short" });
 const span = computed(() => {
   const x = f.value; if (!x) return [];
-  if (!x.endedAt) return [day(x.startedAt), `from ${fmt.value.time(x.startedAt)}`, "running"];
+  if (!x.endedAt) return [day(x.startedAt), "Fasting now"];
   return new Date(x.startedAt).toDateString() === new Date(x.endedAt).toDateString()
     ? [day(x.startedAt), `${fmt.value.time(x.startedAt)} - ${fmt.value.time(x.endedAt)}`]
     : [`${day(x.startedAt)} ${fmt.value.time(x.startedAt)} - ${day(x.endedAt)} ${fmt.value.time(x.endedAt)}`];
 });
 
+// an ended fast's numbers (a running one shows the timer instead)
 type Tile = { key: string; icon: string; label: string; value: string; unit?: string; sub: string; tone?: string };
 const tiles = computed<Tile[]>(() => {
-  const x = f.value; if (!x) return [];
-  const F = fmt.value, done = fastReached(x, now.value);
-  // the eating window: to the next fast's start; after the latest, so far (live); none yet while it runs
-  const eat = next.value ? (Date.parse(next.value.startedAt) - Date.parse(x.endedAt!)) / 1000 : x.endedAt ? (now.value - Date.parse(x.endedAt)) / 1000 : null;
+  const x = f.value; if (!x?.endedAt) return [];
+  const F = fmt.value, done = fastReached(x);
+  // the eating window: to the next fast's start; after the latest, so far (live)
+  const eat = (next.value ? Date.parse(next.value.startedAt) : now.value) - Date.parse(x.endedAt);
   return [
-    { key: "len", icon: "clock", label: "Length", value: F.dur(secs.value, true), sub: x.endedAt ? "without food" : "so far" },
+    { key: "len", icon: "clock", label: "Length", value: F.dur(secs.value, true), sub: "without food" },
     { key: "tgt", icon: "target", label: "Target", value: F.num(x.targetH, 1), unit: "h", sub: hint.value },
-    { key: "pct", icon: "check", label: "Reached", value: String(pct.value), unit: "%", sub: done ? "of its length" : x.endedAt ? "ended early" : `${F.dur(Math.max(0, x.targetH * 3600 - secs.value), true)} to go`, tone: done ? "pos" : undefined },
-    eat == null ? { key: "eat", icon: "timer", label: "Eating window", value: "-", sub: "starts when the fast ends" }
-      : { key: "eat", icon: "timer", label: "Eating window", value: F.dur(Math.max(0, Math.round(eat)), true), sub: next.value ? `until the next fast, ${new Date(next.value.startedAt).toDateString() === new Date(x.endedAt!).toDateString() ? "" : `${day(next.value.startedAt)} `}${F.time(next.value.startedAt)}` : "since it ended, so far" },
+    { key: "pct", icon: "check", label: "Reached", value: String(pct.value), unit: "%", sub: done ? "of its length" : "ended early", tone: done ? "pos" : undefined },
+    { key: "eat", icon: "timer", label: "Eating window", value: F.dur(Math.max(0, Math.round(eat / 1000)), true), sub: next.value ? `until the next fast, ${new Date(next.value.startedAt).toDateString() === new Date(x.endedAt).toDateString() ? "" : `${day(next.value.startedAt)} `}${F.time(next.value.startedAt)}` : "since it ended, so far" },
   ];
 });
 const mins = (m: number) => fmt.value.dur(m * 60, true);
@@ -122,7 +126,12 @@ await loaded(fasts);
     <div class="ph"><div><h1>{{ name }}</h1><DotLine class="sub" :parts="span" /></div>
       <div class="acts"><Menu :items="menu" label="Fast options" /></div></div>
 
-    <div class="grid g4 n4">
+    <!-- running: the same timer as the Fasting page, with End fast as the one primary button -->
+    <div v-if="!f.endedAt" class="card fp-now">
+      <FastTimer :fast="f" :now="now" />
+      <button class="btn lg" :disabled="ending" @click="end">End fast</button>
+    </div>
+    <div v-else class="grid g4 n4">
       <div v-for="t in tiles" :key="t.key" class="card stat"><div class="lbl"><span class="bi"><Icon :name="t.icon" :size="15" /></span>{{ t.label }}</div>
         <div class="val" :class="t.tone">{{ t.value }}<small v-if="t.unit">{{ t.unit }}</small></div><div class="sub">{{ t.sub }}</div></div>
     </div>
@@ -161,6 +170,7 @@ await loaded(fasts);
 
 <style scoped>
 .fp-l { min-width: 0; }
+.fp-now { display: flex; flex-direction: column; align-items: center; gap: var(--hg); }
 .fp-note { display: flex; gap: var(--hg); align-items: flex-start; }
 .fp-note p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .fp-add { width: 100%; font: inherit; color: inherit; cursor: pointer; }

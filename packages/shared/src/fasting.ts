@@ -60,3 +60,10 @@ export const fastSeconds = (f: Pick<Fast, "startedAt" | "endedAt">, now: number 
   Math.max(0, Math.round(((f.endedAt ? new Date(f.endedAt).getTime() : now) - new Date(f.startedAt).getTime()) / 1000));
 /** A fast reached its length (a running one, so far). */
 export const fastReached = (f: Fast, now?: number) => fastSeconds(f, now) >= f.targetH * 3600;
+/** Where a fast stands at `now`, as its timer shows it everywhere (M-312): when it started and when it reaches its
+ *  length (ms), the time so far, the time left to its length and the time past it (seconds), and the share done
+ *  (over 1 past the length). An ended fast stands where it ended. */
+export function fastProgress(f: Pick<Fast, "startedAt" | "endedAt" | "targetH">, now: number = Date.now()) {
+  const startedAt = Date.parse(f.startedAt), len = Math.round(f.targetH * 3600), sofar = fastSeconds(f, now);
+  return { startedAt, endsAt: startedAt + len * 1000, sofar, left: Math.max(0, len - sofar), over: Math.max(0, sofar - len), pct: len ? sofar / len : 0, reached: sofar >= len };
+}

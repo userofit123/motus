@@ -13,7 +13,7 @@
 // A fast is nutrition, not training: it shows here and in fasting goals, never in workouts, activities or their scores.
 import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import { nextFastWindow, fastPlanName, fastSeconds, fastReached, fastStatus, fastWeek, fastStreak, fastTrends, scheduledStarts, fastWindowRange, fromKg, type Fast } from "@motus/shared";
+import { nextFastWindow, fastPlanName, fastSeconds, fastReached, fastStatus, fastWeek, fastStreak, fastTrends, scheduledStarts, fromKg, type Fast } from "@motus/shared";
 import { useFasts, useSettings, useMe, useBody, useGoals, loaded, useChange } from "../api/queries";
 import { api } from "../api/client";
 import { confirm } from "../core/ask";
@@ -25,6 +25,8 @@ import DotLine from "../components/DotLine.vue";
 import Menu from "../components/Menu.vue";
 import DatePicker from "../components/DatePicker.vue";
 import TimePicker from "../components/TimePicker.vue";
+import FastTimer from "../components/FastTimer.vue";
+import FastWindowBar from "../components/FastWindowBar.vue";
 import FastTimesSheet from "../components/FastTimesSheet.vue";
 import FastScheduleSheet from "../components/FastScheduleSheet.vue";
 import FastWindowSheet from "../components/FastWindowSheet.vue";
@@ -55,10 +57,6 @@ const status = computed(() => fastStatus(sched.value, list.value, now.value));
 const stPct = computed(() => (status.value ? Math.min(1, (now.value - status.value.from) / (status.value.until - status.value.from)) : 0));
 const stLeft = computed(() => (status.value ? fmt.value.dur(Math.max(0, Math.round((status.value.until - now.value) / 1000)), true) : ""));
 
-const sofar = computed(() => (running.value ? fastSeconds(running.value, now.value) : 0));
-const pct = computed(() => (running.value ? sofar.value / (running.value.targetH * 3600) : 0));
-const reached = computed(() => !!running.value && fastReached(running.value, now.value));
-const endsAt = computed(() => (running.value ? new Date(new Date(running.value.startedAt).getTime() + running.value.targetH * 3600000).toISOString() : ""));
 // "14:05" today, "Tue 14:05" on another day
 const when = (iso: string) => fastWhen(fmt.value, new Date(iso).getTime());
 // a past fast's times: "1:19 - 18:19", or "from Fri 10:19 - 7:19" when it began on another day than it ended
@@ -66,7 +64,6 @@ const span = (f: Fast) => {
   const a = new Date(f.startedAt), b = new Date(f.endedAt!), t = fmt.value.time;
   return a.toDateString() === b.toDateString() ? `${t(f.startedAt)} - ${t(f.endedAt!)}` : `from ${fmt.value.date(a, { weekday: "short" })} ${t(f.startedAt)} - ${t(f.endedAt!)}`;
 };
-const hms = (sec: number) => `${Math.floor(sec / 3600)}:${String(Math.floor((sec % 3600) / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
 
 // the window a new fast starts in: the schedule's, the one chosen in Settings → Fasting, or the last one used
 const last = computed(() => list.value[0]);
@@ -125,23 +122,18 @@ const pageMenu = computed(() => [...(nextSched.value ? [{ label: nextSched.value
 const runMenu = computed(() => (running.value ? [{ label: "Heart rate and details", icon: "heart", run: () => router.push(`/fasting/${running.value!.id}`) },
   ...menuFor(running.value)] : []));
 const winFor = ref<Fast | null>(null);
-// Your setup: what Settings → Fasting holds, in short. The window says where it comes from when nobody chose it there.
+// Your setup: what Settings → Fasting holds, in short: the window as a day split into fasting and eating (with the
+// schedule's times), how the schedule runs, then reminders and goals. The window says where it comes from when nobody
+// chose it there.
 const goals = useGoals();
 const fastGoals = computed(() => (goals.data.value ?? []).filter((g) => g.scope === "fasting"));
-const setup = computed(() => {
-  const c = sched.value, w = nw.value, F = fmt.value, g0 = fastGoals.value[0];
-  const win = fastWindowRange(c, (hm) => F.time(new Date(`2000-01-01T${hm}`).toISOString()));
-  return [
-    { icon: "clock", label: "Window", value: `${fastPlanName(w.plan, w.targetH)}${w.from === "last" ? " · last used" : w.from === "default" ? " · default" : ""}` },
-    ...(c.on ? [
-      { icon: "clock", label: "Fast", value: win.fast, wide: true },
-      { icon: "timer", label: "Eat", value: win.eat, wide: true },
-      { icon: "calendar", label: "Days", value: fastDaysText(F, c.days, s.value.firstDay), wide: true },
-    ] : [{ icon: "calendar", label: "Schedule", value: "Off" }]),
-    ...(c.on ? [{ icon: "play", label: "Starts and ends", value: c.auto ? "By itself" : "When you tap" }] : []),
-    { icon: "bell", label: "Reminders", value: s.value.notifications.fasting ? "On" : "Off" },
-    { icon: "target", label: fastGoals.value.length > 1 ? "Goals" : "Goal", value: g0 ? `${g0.title}${fastGoals.value.length > 1 ? ` · ${fastGoals.value.length - 1} more` : ""}` : "None" },
-  ];
+const setupSub = computed(() => {
+  const c = sched.value;
+  return c.on ? [fastDaysText(fmt.value, c.days, s.value.firstDay), c.auto ? "Starts and ends by itself" : "You start and end each fast"] : ["No schedule", "You start each fast"];
+});
+const setupFoot = computed(() => {
+  const g = fastGoals.value;
+  return [`Reminders ${s.value.notifications.fasting ? "on" : "off"}`, g.length ? `Goal: ${g[0]!.title}${g.length > 1 ? ` and ${g.length - 1} more` : ""}` : "No fasting goal"];
 });
 
 // this week, Monday or Sunday first as the person counts weeks
@@ -194,18 +186,14 @@ await loaded(fasts);
 
     <div v-if="running" class="card fa-now">
       <div class="fa-top"><div class="lbl grow"><span class="bi"><Icon name="clock" :size="15" /></span>{{ fastPlanName(running.plan, running.targetH) }} fast</div><LearnButton topic="fasting" /><Menu :items="runMenu" label="Fast options" /></div>
-      <span class="fa-ring" role="img" :aria-label="`${fmt.dur(sofar, true)} of ${running.targetH} hours`">
-        <Ring aria-hidden="true" :pct="pct" :size="200" :stroke="12" />
-        <span class="fa-in" aria-hidden="true"><b class="num">{{ hms(sofar) }}</b><small>{{ reached ? "Length reached" : `${Math.floor(pct * 100)}% of ${running.targetH} h` }}</small></span>
-      </span>
-      <DotLine class="fa-when" :parts="[`Started ${when(running.startedAt)}`, reached ? `Reached ${when(endsAt)}` : `Ends ${when(endsAt)}`]" />
+      <FastTimer :fast="running" :now="now" />
       <button class="btn lg" :disabled="ending" @click="end">End fast</button>
     </div>
 
     <div v-if="!running && status" class="card fa-st">
       <Ring :pct="stPct" :size="56" :stroke="6" />
-      <div class="grow fa-l"><div class="lbl">{{ status.kind === "fast" ? "Fasting" : "Eating window" }}</div><div class="fa-big num">{{ stLeft }}<small>left</small></div>
-        <DotLine class="tiny" :parts="status.kind === 'fast' ? [`Scheduled ${when(new Date(status.from).toISOString())} - ${when(new Date(status.until).toISOString())}`] : status.scheduled ? nextFastParts(fmt, status.until, sched.targetH) : [`Closes ${when(new Date(status.until).toISOString())}`, `A ${fmt.num(last?.targetH ?? 16, 1)} h fast leaves ${fmt.num(24 - (last?.targetH ?? 16), 1)} h to eat`]" /></div>
+      <div class="grow fa-l"><div class="lbl">{{ status.kind === "fast" ? "Fasting" : "Eating window" }}</div><div class="fa-big num">{{ stLeft }}<small>{{ status.kind === "fast" ? "left to fast" : "left to eat" }}</small></div>
+        <DotLine class="tiny" :parts="status.kind === 'fast' ? [`Ends ${when(new Date(status.until).toISOString())}`, `Started ${when(new Date(status.from).toISOString())}`] : status.scheduled ? nextFastParts(fmt, status.until, sched.targetH) : [`Closes ${when(new Date(status.until).toISOString())}`, `A ${fmt.num(last?.targetH ?? 16, 1)} h fast leaves ${fmt.num(24 - (last?.targetH ?? 16), 1)} h to eat`]" /></div>
     </div>
 
     <div v-if="!running" class="card">
@@ -218,14 +206,17 @@ await loaded(fasts);
 
     <template v-if="!isNew">
       <div class="sh"><h2>Your setup</h2><button class="lnk" @click="router.push('/settings/fasting')">Edit</button></div>
-      <div class="card"><div class="fa-set">
-        <div v-for="x in setup" :key="x.label" class="fa-si" :class="{ wide: x.wide }"><span class="bi"><Icon :name="x.icon" :size="15" /></span><div class="fa-l"><div class="tiny">{{ x.label }}</div><div class="t">{{ x.value }}</div></div></div>
-      </div></div>
+      <div class="card fa-set">
+        <div class="lbl"><span class="bi"><Icon name="clock" :size="15" /></span><span class="grow">{{ fastPlanName(nw.plan, nw.targetH) }} fast</span><span v-if="nw.from === 'last' || nw.from === 'default'" class="tiny">{{ nw.from === "last" ? "Last used" : "Default" }}</span></div>
+        <DotLine class="tiny" :parts="setupSub" />
+        <FastWindowBar :target-h="nw.targetH" :start="sched.on ? sched.start : null" />
+        <DotLine class="tiny fa-foot" :parts="setupFoot" />
+      </div>
     </template>
 
     <div v-if="past.length" class="grid g4 n3 spt">
       <div class="card stat"><div class="lbl"><span class="bi"><Icon name="calendar" :size="15" /></span>This week</div><div class="val">{{ thisWeek.length }}<small>fast{{ thisWeek.length === 1 ? "" : "s" }}</small></div><div class="sub">{{ weekReached }} reached their length</div></div>
-      <div class="card stat"><div class="lbl"><span class="bi"><Icon name="clock" :size="15" /></span>Hours fasted</div><div class="val">{{ fmt.num(weekHours / 3600, 1) }}<small>h</small></div><div class="sub">This week</div></div>
+      <div class="card stat"><div class="lbl"><span class="bi"><Icon name="timer" :size="15" /></span>Hours fasted</div><div class="val">{{ fmt.num(weekHours / 3600, 1) }}<small>h</small></div><div class="sub">This week</div></div>
       <div v-if="longest" class="card stat"><div class="lbl"><span class="bi"><Icon name="arrowUp" :size="15" /></span>Longest fast</div><div class="val">{{ fmt.num(fastSeconds(longest) / 3600, 1) }}<small>h</small></div><div class="sub">{{ fmt.date(longest.endedAt, { day: "numeric", month: "short", year: "numeric" }) }}</div></div>
     </div>
 
@@ -281,16 +272,10 @@ await loaded(fasts);
 .fa-top :deep(.learn) { margin-right: 0; }
 /* the start card's header: what fast it starts, the learn cap at its right */
 .fa-lh { display: flex; align-items: center; margin-bottom: var(--hg); }
-/* Your setup: label over value, two columns from a phone up, icons as the stat tiles' */
-.fa-set { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--hg); }
-.fa-si { display: flex; align-items: flex-start; gap: var(--hg); min-width: 0; }
-.fa-si.wide { grid-column: 1 / -1; }
-.fa-si .t { overflow-wrap: anywhere; }
-.fa-ring { position: relative; display: grid; }
-.fa-in { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--tdy); }
-.fa-in b { font-size: 32px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.5px; }
-.fa-in small { font-size: var(--fs-sm); color: var(--tx2); }
-.fa-when { color: var(--tx2); }
+/* Your setup: the window, how the schedule runs, the day as a bar with its times, then reminders and goals */
+.fa-set { display: flex; flex-direction: column; gap: var(--hg); }
+.fa-set .lbl { margin: 0; }
+.fa-foot { padding-top: var(--hg); border-top: 1px solid var(--ol); }
 .fa-at { margin-top: var(--hg); }
 .fa-l { min-width: 0; }
 .fa-nw { white-space: nowrap; }
