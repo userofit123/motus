@@ -474,6 +474,7 @@ html.phone { --tabh: 64px; }
 .pshell.withbar { padding-bottom: calc(var(--tabh) + 80px + var(--sb)); }
 .pshell.withbar2 { padding-bottom: calc(var(--tabh) + 132px + var(--sb)); }
 .pshell.withbar3 { padding-bottom: calc(var(--tabh) + 184px + var(--sb)); }
+.pshell.withbar4 { padding-bottom: calc(var(--tabh) + 236px + var(--sb)); }
 .pmain { padding: calc(14px + var(--st)) 16px 24px; overflow-x: clip; }
 .pmain .ph { align-items: center; }
 .pmain .ph h1 { font-size: 26px; }
@@ -920,18 +921,21 @@ html:not(.phone) .chips.hscroll { margin-inline: 0; padding-inline: 0; flex-wrap
 /* form rows wrap on narrow screens instead of squeezing dates and times */
 .frow { flex-wrap: wrap; }
 .frow > * { flex: 1 1 140px; }
-/* a setting row with a control: the label keeps at least ~half the row, the control gives way */
-.li > .grow { min-width: 42%; }
+/* a setting row with a control: the control shows its full value and the label wraps first; only when the label is down
+   to about 8em does the control give way (and then it ends in an ellipsis) */
+.li > .grow { min-width: 6em; }
 /* beside a session's stats (SessionStats) a short title ("Walk") holds only its own width, so the stats keep one line;
    the stats stop at 58% so a long title still keeps its 42% */
 .li:has(> .sstats) > .grow { min-width: min-content; }
 .li > .sstats.r { max-width: 58%; }
-.li > select, .li > .fpick, .li > input:not([type=checkbox]) { flex: 0 1 auto; min-width: 0; max-width: 56%; }
+.li > select, .li > .fpick, .li > input:not([type=checkbox]) { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.li > .fpick { width: auto; }  /* its own width, not the full row, so it only shrinks when the label is down to its minimum */
 /* a number typed into a list row (the daily log, body measurements): one size everywhere, so the boxes line up */
 .li input.num-in { flex: none; width: 76px; text-align: end; }
 main.withbar { padding-bottom: calc(120px + var(--sb)); }
 main.withbar2 { padding-bottom: calc(190px + var(--sb)); }
 main.withbar3 { padding-bottom: calc(260px + var(--sb)); }
+main.withbar4 { padding-bottom: calc(330px + var(--sb)); }
 /* inside a card, toggles line up with list rows */
 .card .tgl { padding-inline: 4px; }
 .rcard { display: flex; flex-direction: column; }
@@ -949,6 +953,7 @@ html.phone .syncpill { left: 50%; translate: -50% 0; bottom: calc(var(--tabh) + 
 html.phone .pshell.withbar .syncpill { bottom: calc(var(--tabh) + var(--sb) + 80px); }
 html.phone .pshell.withbar2 .syncpill { bottom: calc(var(--tabh) + var(--sb) + 132px); }
 html.phone .pshell.withbar3 .syncpill { bottom: calc(var(--tabh) + var(--sb) + 184px); }
+html.phone .pshell.withbar4 .syncpill { bottom: calc(var(--tabh) + var(--sb) + 236px); }
 html.phone:has(.pshell.withbar2) .tst { bottom: calc(var(--tabh) + 132px + var(--sb)); }
 /* pull to refresh (shell/PullRefresh.vue): a round bubble (the offline pill's surface and border, the menus' and toasts'
    shadow) that comes down under the top bar with
