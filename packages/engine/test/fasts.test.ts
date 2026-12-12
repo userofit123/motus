@@ -156,4 +156,37 @@ describe("fasts", () => {
     await call("DELETE", `/fasts/${(await call("GET", "/fasts"))[0].id}`);
     await call("DELETE", `/fasts/${f.id}`);
   });
+  it("logs a scheduled fast once with the same id everywhere, and nothing for a skipped day", async () => {
+    const start = hoursAgo(30), body = { plan: "16:8", startedAt: start, endedAt: hoursAgo(14), auto: true };
+    const f = await call("POST", "/fasts", body);
+    // a second device or tab, or the same start sent again: refused quietly, nothing added
+    const again = await send("POST", "/fasts", body);
+    expect([again.status, (again.body as any).error ?? (again.body as any).message]).toEqual([400, "This scheduled fast is already logged"]);
+    expect((await call("GET", "/fasts")).filter((x: any) => x.auto)).toHaveLength(1);
+    // the id comes from the person and the start: another copy works out the same one, so a sync meets the same row
+    const fid = (await eng.db.admin.query("SELECT md5($1 || ':fast-auto:' || $2)::uuid::text AS id", [U, new Date(start).toISOString()])).rows[0].id;
+    expect(f.id).toBe(fid);
+    // the table itself refuses a second auto fast at the same start under another id (an older app's copy)
+    await expect(eng.db.admin.query("INSERT INTO fasts (id, user_id, started_at, ended_at, target_h, plan, auto) VALUES ($1, $2, $3, $4, 16, '16:8', true)",
+      [uuidv7(), U, start, hoursAgo(14)])).rejects.toThrow(/fasts_auto_once/);
+    // deleted and skipped: the day's auto fast isn't logged again (tz 0: the day is the start's UTC date)
+    await call("DELETE", `/fasts/${f.id}`);
+    await call("PUT", "/settings", { fastSchedule: { on: true, skip: [start.slice(0, 10)] } });
+    const tz0 = (b: unknown) => eng.handle({ method: "POST", path: "/fasts", query: { tz: "0" }, body: b, userId: U });
+    const skipped = await tz0(body);
+    expect(skipped.status).toBe(400);
+    expect(await call("GET", "/fasts")).toEqual([]);
+    // a fast started by hand on that day is still fine
+    const own = await tz0({ ...body, auto: false });
+    expect(own.status).toBe(200);
+    await call("DELETE", `/fasts/${(own.body as any).id}`);
+    await call("PUT", "/settings", { fastSchedule: { on: false, skip: [] } });
+  });
+  it("refuses a note that isn't text", async () => {
+    const f = await call("POST", "/fasts", { plan: "16:8", startedAt: hoursAgo(80), endedAt: hoursAgo(64) });
+    expect((await send("PUT", `/fasts/${f.id}`, { note: 42 })).status).toBe(400);
+    expect((await send("PUT", `/fasts/${f.id}`, { note: { a: 1 } })).status).toBe(400);
+    expect((await call("PUT", `/fasts/${f.id}`, { note: null })).note).toBeNull();
+    await call("DELETE", `/fasts/${f.id}`);
+  });
 });

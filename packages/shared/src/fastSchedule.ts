@@ -107,19 +107,28 @@ export function fastWeek(fasts: Fast[], now: number, n = 7): { day: string; date
   return out;
 }
 /** Days in a row with a fast that reached its length, up to today (today still counts as open: a run up to yesterday
- *  goes on until the day is over). */
-export function fastStreak(fasts: Fast[], now: number): number {
-  const reached = new Set(fasts.filter((f) => f.endedAt && fastReached(f)).map((f) => ymd(new Date(f.endedAt!))));
+ *  goes on until the day is over). With a schedule on, only its days count, each by the fast that started on it (as
+ *  `skip` names a day): a day off the schedule or skipped is stepped over, neither counted nor breaking the run. */
+export function fastStreak(fasts: Fast[], now: number, s?: FastSchedule): number {
+  const sched = s?.on && s.days.length ? s : null;
+  const reached = new Set(fasts.filter((f) => f.endedAt && fastReached(f)).map((f) => ymd(new Date(sched ? f.startedAt : f.endedAt!))));
+  const due = (d: Date) => !sched || (sched.days.includes(d.getDay()) && !sched.skip.includes(ymd(d)));
+  // no run reaches past the oldest fast
+  const oldest = fasts.reduce((m, f) => Math.min(m, Date.parse(f.startedAt)), now);
   const d = midnight(now);
   if (!reached.has(ymd(d))) d.setDate(d.getDate() - 1);
   let n = 0;
-  for (; reached.has(ymd(d)); d.setDate(d.getDate() - 1)) n++;
+  for (; d.getTime() >= midnight(oldest).getTime(); d.setDate(d.getDate() - 1)) {
+    if (!due(d)) continue;
+    if (!reached.has(ymd(d))) break;
+    n++;
+  }
   return n;
 }
 
 /** The last `days` days (28: 4 weeks): hours fasted each day (a fast over midnight counts on both days, a running one up
  *  to now), and over the fasts that ended in them the average length, how many reached it, and the average hunger and
- *  energy of those that say how they felt. */
+ *  energy of those that say how they felt, with how many did (hungerN, energyN). */
 export function fastTrends(fasts: Fast[], now: number, days = 28) {
   const first = midnight(now); first.setDate(first.getDate() - (days - 1));
   const perDay: { day: string; date: Date; h: number }[] = [];
@@ -131,11 +140,12 @@ export function fastTrends(fasts: Fast[], now: number, days = 28) {
   }
   const ended = fasts.filter((f) => f.endedAt && Date.parse(f.endedAt) >= first.getTime());
   const avg = (xs: number[]) => (xs.length ? xs.reduce((t, x) => t + x, 0) / xs.length : null);
+  const hunger = ended.flatMap((f) => (f.hunger ? [f.hunger] : [])), energy = ended.flatMap((f) => (f.energy ? [f.energy] : []));
   return {
     perDay, count: ended.length,
     avgH: avg(ended.map((f) => fastSeconds(f) / 3600)),
     reached: ended.filter((f) => fastReached(f)).length,
-    hunger: avg(ended.flatMap((f) => (f.hunger ? [f.hunger] : []))),
-    energy: avg(ended.flatMap((f) => (f.energy ? [f.energy] : []))),
+    hunger: avg(hunger), hungerN: hunger.length,
+    energy: avg(energy), energyN: energy.length,
   };
 }

@@ -5,6 +5,7 @@ import { FAST_PLANS, CUSTOM_FAST, FAST_MIN_H, FAST_MAX_H } from "@motus/shared";
 import type { Router } from "../router";
 import type { Sql } from "../db";
 import { camel, id, oneOf, numOrNull, intOrNull, isoTime, tzOf } from "../util";
+import { getSettings } from "./settings";
 import { HEALTH_SOURCE } from "./health";
 import { uuidv7 } from "../ids";
 import { bad, notFound } from "../errors";
@@ -30,6 +31,9 @@ const one = async (q: Sql, fid: string) => {
 
 // the index that keeps one fast running (migration 057) refuses a second start that passed the check at the same time
 const oneRunning = (why: string) => (e: unknown): never => { if (String((e as Error)?.message).includes("fasts_one_running")) throw bad(why); throw e; };
+// a scheduled fast another device or tab logged first (the same id, or migration 060's index): nothing to add
+const LOGGED = "This scheduled fast is already logged";
+const loggedOnce = (e: unknown): never => { if (/fasts_pkey|fasts_auto_once/.test(String((e as Error)?.message))) throw bad(LOGGED); throw e; };
 
 // two fasts never overlap (a running one reaches to infinity)
 async function noOverlap(q: Sql, fid: string, start: string, end: string | null) {
@@ -82,17 +86,26 @@ export function fastRoutes(r: Router) {
       nights: dates.map((d) => ({ date: d, sleep: slept.get(d) ?? null, restingHr: val(d, "resting_hr"), hrv: val(d, "hrv") })),
     };
   });
-  r.post("/fasts", async (ctx, _p, b) => {
+  r.post("/fasts", async (ctx, _p, b, qs) => {
     const RUNNING = "A fast is already running. End it first.";
+    const auto = b.auto === true, started = notAhead(isoTime(b.startedAt, new Date().toISOString()), "start");
+    // a fast the schedule logs by itself (auto) has the same id on every device and copy: made from the person and its
+    // scheduled start, so the copies meet as one row when they sync. A day skipped (on any device) logs nothing: the
+    // skip may have come in after this device worked out its step. Its day is the start's on the device's clock (tz).
+    const fid = auto ? String((await ctx.q.query("SELECT md5($1 || ':fast-auto:' || $2)::uuid::text AS id", [ctx.userId, new Date(started).toISOString()])).rows[0].id) : uuidv7();
+    if (auto) {
+      if ((await ctx.q.query("SELECT 1 FROM fasts WHERE id = $1", [fid])).rows.length) throw bad(LOGGED);
+      const day = new Date(Date.parse(started) - tzOf(qs) * 60000).toISOString().slice(0, 10);
+      if ((await getSettings(ctx.q, ctx.userId)).fastSchedule.skip.includes(day)) throw bad("You skipped this scheduled fast");
+    }
     if ((await ctx.q.query("SELECT 1 FROM fasts WHERE ended_at IS NULL LIMIT 1")).rows.length) throw bad(RUNNING);
     const plan = oneOf(b.plan, PLAN_IDS, CUSTOM_FAST);
-    const fid = uuidv7(), started = notAhead(isoTime(b.startedAt, new Date().toISOString()), "start");
     // a whole fast at once: the schedule logging a window the app was closed through (start and end both past)
     const ended = b.endedAt ? notAhead(isoTime(b.endedAt), "end") : null;
     if (ended && ended < started) throw bad("A fast can't end before it starts");
     await noOverlap(ctx.q, fid, started, ended);
     await ctx.q.query("INSERT INTO fasts (id, user_id, started_at, ended_at, target_h, plan, auto) VALUES ($1,$2,$3,$4,$5,$6,$7)",
-      [fid, ctx.userId, started, ended, planHours(plan, b.targetH), plan, b.auto === true]).catch(oneRunning(RUNNING));
+      [fid, ctx.userId, started, ended, planHours(plan, b.targetH), plan, auto]).catch(oneRunning(RUNNING)).catch(loggedOnce);
     ctx.changed("fast");
     return one(ctx.q, fid);
   });
@@ -104,10 +117,11 @@ export function fastRoutes(r: Router) {
       if (v === undefined) return cur;
       if (v === null) return null;
       const n = intOrNull(v, 1, 5);
-      if (n == null) throw bad("Pick from 1 to 5");
+      if (n == null) throw bad("Rate hunger and energy from 1 to 5");
       return n;
     };
     const hunger = rate(b.hunger, f.hunger), energy = rate(b.energy, f.energy);
+    if (b.note !== undefined && b.note !== null && typeof b.note !== "string") throw bad("Write the note as text");
     const note = b.note === undefined ? f.note : typeof b.note === "string" && b.note.trim() ? b.note.trim().slice(0, 1000) : null;
     const plan = b.plan !== undefined ? oneOf(b.plan, PLAN_IDS, CUSTOM_FAST) : f.plan;
     const target = b.plan !== undefined || b.targetH !== undefined ? planHours(plan, b.targetH ?? f.targetH) : f.targetH;

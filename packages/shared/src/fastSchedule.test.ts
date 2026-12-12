@@ -53,10 +53,20 @@ describe("fasting schedule", () => {
     expect(fastStreak([...fs, fast("d", at(12, 20), at(13, 12))], at(13, 13))).toBe(1);
     expect(fastStreak(fs.slice(0, 2), at(11, 13))).toBe(2);
   });
+  it("counts the days in a row on a schedule by its days only, stepping over days off and skipped ones", () => {
+    const dow = (d: number) => new Date(2026, 11, d).getDay();
+    const s2 = { ...S, days: [dow(9), dow(10), dow(12)].sort() };
+    const a = fast("a", at(9, 20), at(10, 12)), b = fast("b", at(10, 20), at(11, 12)), e = fast("e", at(12, 20), at(13, 12));
+    expect(fastStreak([a, b, e], at(13, 13), s2)).toBe(3);
+    expect(fastStreak([a, b, e], at(13, 13))).toBe(1);
+    expect(fastStreak([a, e], at(13, 13), s2)).toBe(1);
+    expect(fastStreak([a, e], at(13, 13), { ...s2, skip: ["2026-12-10"] })).toBe(2);
+    expect(fastStreak([a, b, e], at(13, 13), { ...s2, on: false })).toBe(1);
+  });
   it("splits hours fasted by day and averages the fasts of the period", () => {
     const fs = [fast("a", at(11, 20), at(12, 12), 16, { hunger: 4, energy: 2 }), fast("b", at(12, 13), at(12, 15), 16, { hunger: 2 })];
     const t = fastTrends(fs, at(12, 18), 2);
     expect(t.perDay.map((d) => d.h)).toEqual([4, 14]);
-    expect(t).toMatchObject({ count: 2, avgH: 9, reached: 1, hunger: 3, energy: 2 });
+    expect(t).toMatchObject({ count: 2, avgH: 9, reached: 1, hunger: 3, hungerN: 2, energy: 2, energyN: 1 });
   });
 });

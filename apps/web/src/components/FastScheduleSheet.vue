@@ -7,6 +7,7 @@
 import { computed, ref } from "vue";
 import { SCHEDULE_PLAN_OPTS, SCHEDULE_MAX_H, CUSTOM_FAST, FAST_MIN_H, type FastSchedule } from "@motus/shared";
 import { saveSettings, useSettings } from "../api/queries";
+import { autoError } from "../core/fasting";
 import { useFmt } from "../core/format";
 import Sheet from "./Sheet.vue";
 import ChoiceTiles from "./ChoiceTiles.vue";
@@ -38,8 +39,9 @@ async function save(on: boolean) {
     <div v-if="f.plan === CUSTOM_FAST" class="fld"><label>Hours without food</label><NumStep :value="f.targetH" :min="FAST_MIN_H" :max="SCHEDULE_MAX_H" unit="h" label="Hours without food" @set="(v) => (f.targetH = v)" /></div>
     <div class="fld"><label>Fast starts at</label><TimePicker v-model="f.start" title="Fast starts at" /></div>
     <div class="fld"><label>Days</label><div class="chips"><button v-for="x in days" :key="x.d" class="fchip" :class="{ on: f.days.includes(x.d) }" :aria-pressed="f.days.includes(x.d)" @click="toggle(x.d)">{{ x.label }}</button></div></div>
-    <label class="tgl"><div class="grow"><div class="t">Start and end fasts for me</div><div class="s">Each fast is logged from the scheduled start and ends when it reaches its length. Skip a day or end one early on Fasting.</div></div>
+    <label class="tgl"><div class="grow"><div class="t">Start and end fasts for me</div><div class="s">From the next scheduled start, each fast is logged from its start and ends when it reaches its length. This works while Motus is open, and catches up when you open it. Skip a day or end a fast early on the Fasting page.</div></div>
       <span class="tg"><input v-model="f.auto" type="checkbox" /></span></label>
+    <p v-if="s.fastSchedule.auto && autoError" class="err" role="alert">The last automatic fast didn't go through: {{ autoError }}</p>
     <p v-if="err" class="err" role="alert">{{ err }}</p>
     <template #foot><button v-if="s.fastSchedule.on" class="btn o" @click="save(false)">Turn off</button><button v-else class="btn o" @click="emit('close')">Cancel</button><button class="btn" @click="save(true)">Save</button></template>
   </Sheet>

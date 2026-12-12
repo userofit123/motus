@@ -26,15 +26,15 @@ function scheduleFasting(enabled: boolean, fasts: Fast[] | undefined, s: FastSch
       const now = Date.now(), run = fasts.find((f) => !f.endedAt);
       const list: { title: string; body: string; at: number }[] = [];
       const runEnd = run ? Date.parse(run.startedAt) + run.targetH * HOUR : 0;
-      if (run) list.push({ title: `Your ${hours(run.targetH)} fast is done`, body: run.auto ? "Your schedule ends it now." : "End it in Motus when you eat.", at: runEnd });
+      if (run) list.push({ title: `Your ${hours(run.targetH)} fast is done`, body: run.auto && s.on && s.auto ? "Motus logs its end when you next open it." : "End it in Motus when you eat.", at: runEnd });
       if (s.on) {
         for (const x of scheduledStarts(s, now, now + 7 * 86400000).filter((x) => !x.skipped && x.at > runEnd)) {
           list.push({ title: "Eating window closes in 30 min", body: "Your next fast starts then.", at: x.at - WARN });
-          if (s.auto) list.push({ title: `Your ${hours(s.targetH)} fast is done`, body: "Your schedule ends it now.", at: x.at + s.targetH * HOUR });
+          if (s.auto) list.push({ title: `Your ${hours(s.targetH)} fast is done`, body: "Motus logs its end when you next open it.", at: x.at + s.targetH * HOUR });
         }
       } else {
         const st = fastStatus(s, fasts, now);
-        if (st?.kind === "eat") list.push({ title: "Eating window closes in 30 min", body: "Time to start your next fast.", at: st.until - WARN });
+        if (st?.kind === "eat") list.push({ title: "Eating window closes in 30 min", body: "Finish eating in the next 30 min, then start your next fast.", at: st.until - WARN });
       }
       const notes = list.filter((n) => n.at > now).sort((a, b) => a.at - b.at).slice(0, 100)
         .map((n, i) => ({ id: BASE + i, title: n.title, body: n.body, schedule: { at: new Date(n.at), allowWhileIdle: true }, smallIcon: "ic_stat_motus" }));

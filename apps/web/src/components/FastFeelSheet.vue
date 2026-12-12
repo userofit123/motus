@@ -1,6 +1,8 @@
 <script setup lang="ts">
-// How a fast felt (M-301, optional feature "fasting"): hunger and energy from very low to very high, and a short note.
-// Asked right after ending a fast (first: Skip leaves it empty), and opened again from the fast's page to change it.
+// How a fast felt (M-301, optional feature "fasting"): hunger and energy from 1 (very low) to 5 (very high), and a short
+// note. The five steps are numbers with the scale's ends named under them, so the row fits a 360px phone (five "Very
+// high"-long words don't). Asked once after a fast ends (first: Skip leaves it empty), and opened again from the fast's
+// page to change it.
 // All optional; the Fasting page's trends average what was given.
 import { ref } from "vue";
 import { FEEL_WORDS, type Fast } from "@motus/shared";
@@ -23,10 +25,18 @@ async function save() {
 
 <template>
   <Sheet title="How did you feel?" @close="emit('close')">
-    <div class="fld"><label>Hunger</label><div class="seg block"><button v-for="n in 5" :key="n" :class="{ on: hunger === n }" @click="hunger = hunger === n ? null : n">{{ FEEL_WORDS[n - 1] }}</button></div></div>
-    <div class="fld"><label>Energy</label><div class="seg block"><button v-for="n in 5" :key="n" :class="{ on: energy === n }" @click="energy = energy === n ? null : n">{{ FEEL_WORDS[n - 1] }}</button></div></div>
+    <div class="fld"><label>Hunger</label><div class="seg block ff-seg" role="group" aria-label="Hunger"><button v-for="n in 5" :key="n" :class="{ on: hunger === n }" :aria-pressed="hunger === n" :aria-label="FEEL_WORDS[n - 1]" @click="hunger = hunger === n ? null : n">{{ n }}</button></div>
+      <div class="tiny ff-scale" aria-hidden="true"><span>{{ FEEL_WORDS[0] }}</span><span>{{ FEEL_WORDS[4] }}</span></div></div>
+    <div class="fld"><label>Energy</label><div class="seg block ff-seg" role="group" aria-label="Energy"><button v-for="n in 5" :key="n" :class="{ on: energy === n }" :aria-pressed="energy === n" :aria-label="FEEL_WORDS[n - 1]" @click="energy = energy === n ? null : n">{{ n }}</button></div>
+      <div class="tiny ff-scale" aria-hidden="true"><span>{{ FEEL_WORDS[0] }}</span><span>{{ FEEL_WORDS[4] }}</span></div></div>
     <div class="fld"><label>Note</label><textarea v-model="note" rows="3" maxlength="1000" placeholder="What helped, what was hard, when hunger came" /></div>
     <p v-if="err" class="err" role="alert">{{ err }}</p>
     <template #foot><button class="btn o" @click="emit('close')">{{ first ? "Skip" : "Cancel" }}</button><button class="btn" :disabled="saveF.busy.value" @click="save">Save</button></template>
   </Sheet>
 </template>
+
+<style scoped>
+/* the scale's ends right under the row, at its outer buttons */
+.ff-seg { margin-bottom: var(--tdy); }
+.ff-scale { display: flex; justify-content: space-between; }
+</style>

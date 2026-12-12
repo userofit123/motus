@@ -7,8 +7,9 @@ import { ApiError, NeedsServerError, httpTransport, server, setTransport, type R
 import { invalidate, setRemoteHandler } from "./live";
 import { readStr, writeStr } from "../core/prefs";
 
-// removed: rows gone from this device when its copy was made again, not yet seen (kept in the copy, R.removedList)
-export const sync = reactive({ on: false, online: true, syncing: false, waiting: 0, lastAt: 0, error: "", removed: 0 });
+// removed: rows gone from this device when its copy was made again, not yet seen (kept in the copy, R.removedList).
+// caughtUp: the first sync since the app opened has ended (or failed): the copy holds what other devices did meanwhile
+export const sync = reactive({ on: false, online: true, syncing: false, waiting: 0, lastAt: 0, error: "", removed: 0, caughtUp: false });
 /** What the person is told about rows removed from this device; with `failed` (kept here, refused) the two read together. */
 export const removedText = (n: number, alone = true) => !n ? ""
   : alone ? `${n} item${n === 1 ? "" : "s"} the server doesn't have ${n === 1 ? "was" : "were"} removed from this device`
@@ -264,7 +265,7 @@ async function run(): Promise<Error | null> {
     if (wrote || !ok) await saved();
     sync.waiting = await R.waitingCount(db).catch(() => sync.waiting);
     noteUnsent(sync.waiting);
-    running = false; sync.syncing = false;
+    running = false; sync.syncing = false; sync.caughtUp = true;
     if (changed) invalidate(["*"]);
     if (again) { again = false; schedule(0); }
   }

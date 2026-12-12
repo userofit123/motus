@@ -101,8 +101,9 @@ const saveTimes = async (startedAt: string, endedAt: string | null) => {
 const menuFor = (f: Fast) => [{ label: "Edit times", icon: "edit", run: () => (timesFor.value = f) }, { label: f.endedAt ? "Delete" : "Cancel fast", icon: "trash", danger: true, sep: true, run: () => del(f) }];
 async function del(f: Fast) {
   if (!(await confirm(f.endedAt ? "Delete this fast?" : "Cancel this fast?", { ok: f.endedAt ? "Delete" : "Cancel fast", no: "Keep", danger: true }))) return;
-  await delF.run(f.id);
+  // the skip first: deleted before it, the schedule could log the same fast again in between
   await skipIfAuto(sched.value, f);
+  await delF.run(f.id);
   toast(f.endedAt ? "Fast deleted" : "Fast cancelled");
 }
 // the schedule, and skipping the scheduled fast under way (none logged yet) or the next one
@@ -113,7 +114,7 @@ const nextSched = computed(() => {
   return scheduledStarts(sched.value, cur ?? now.value + 1, now.value + 8 * 86400000).find((x) => !running.value || x.at > Date.parse(running.value.startedAt) + H) ?? null;
 });
 const pageMenu = computed(() => [{ label: sched.value.on ? "Edit schedule" : "Fast on a schedule", icon: "calendar", run: () => (scheduling.value = true) },
-  ...(nextSched.value ? [{ label: nextSched.value.skipped ? `Don't skip ${when(new Date(nextSched.value.at).toISOString())}` : `Skip the fast at ${when(new Date(nextSched.value.at).toISOString())}`, icon: "skip",
+  ...(nextSched.value ? [{ label: nextSched.value.skipped ? `Don't skip the fast at ${when(new Date(nextSched.value.at).toISOString())}` : `Skip the fast at ${when(new Date(nextSched.value.at).toISOString())}`, icon: "skip",
     run: () => setSkip(sched.value, nextSched.value!.day, !nextSched.value!.skipped).then(() => toast(nextSched.value?.skipped ? "Fast skipped" : "Skip undone")) }] : [])]);
 // the running fast's own page: its heart rate so far, live
 const runMenu = computed(() => (running.value ? [{ label: "Heart rate and details", icon: "heart", run: () => router.push(`/fasting/${running.value!.id}`) }, ...menuFor(running.value)] : []));
@@ -126,12 +127,14 @@ const weekReached = computed(() => thisWeek.value.filter((f) => fastReached(f)).
 const longest = computed(() => past.value.reduce<Fast | null>((b, f) => (!b || fastSeconds(f) > fastSeconds(b) ? f : b), null));
 // the last 7 days and the days in a row that reached their length
 const week = computed(() => fastWeek(past.value, now.value));
-const streak = computed(() => fastStreak(past.value, now.value));
+const streak = computed(() => fastStreak(past.value, now.value, sched.value));
 // the last 4 weeks
 const trends = computed(() => fastTrends(list.value, now.value));
 const feel = (v: number | null) => (v == null ? "-" : FEEL_WORDS[Math.round(v) - 1]);
+const rated = (n: number) => `Average of ${n} fast${n === 1 ? "" : "s"} you rated, last 4 weeks`;
 const trendBars = computed(() => trends.value.perDay.map((d) => ({ label: String(d.date.getDate()), value: Math.round(d.h * 10) / 10, tip: `${fmt.value.date(d.date, { weekday: "short", day: "numeric", month: "short" })} · ${fmt.value.num(d.h, 1)} h` })));
-// body weight since the first fast (the entry before it as where it started), shown once there are two
+// body weight since the oldest fast the list holds (the newest 100; the heading names its day), the entry before it as
+// where it started, shown once there are two
 const bodyQ = useBody("weight");
 const firstStart = computed(() => (list.value.length ? Math.min(...list.value.map((f) => Date.parse(f.startedAt))) : null));
 const weights = computed(() => {
@@ -171,7 +174,7 @@ await loaded(fasts);
     <div v-if="!running && status" class="card fa-st">
       <Ring :pct="stPct" :size="56" :stroke="6" />
       <div class="grow fa-l"><div class="lbl">{{ status.kind === "fast" ? "Fasting" : "Eating window" }}</div><div class="fa-big num">{{ stLeft }}<small>left</small></div>
-        <DotLine class="tiny" :parts="status.kind === 'fast' ? [`Scheduled ${when(new Date(status.from).toISOString())} - ${when(new Date(status.until).toISOString())}`] : status.scheduled ? [`Next fast at ${when(new Date(status.until).toISOString())}`] : [`Closes ${when(new Date(status.until).toISOString())}`, `${fastPlanName(last?.plan, last?.targetH ?? 16)} leaves ${24 - (last?.targetH ?? 16)} h to eat`]" /></div>
+        <DotLine class="tiny" :parts="status.kind === 'fast' ? [`Scheduled ${when(new Date(status.from).toISOString())} - ${when(new Date(status.until).toISOString())}`] : status.scheduled ? [`Next fast at ${when(new Date(status.until).toISOString())}`] : [`Closes ${when(new Date(status.until).toISOString())}`, `A ${fmt.num(last?.targetH ?? 16, 1)} h fast leaves ${fmt.num(24 - (last?.targetH ?? 16), 1)} h to eat`]" /></div>
     </div>
 
     <div v-if="!running" class="card">
@@ -190,11 +193,13 @@ await loaded(fasts);
     </div>
 
     <div v-if="past.length" class="card spt">
-      <div class="fa-top"><div class="lbl grow"><span class="bi"><Icon name="calendar" :size="15" /></span>Last 7 days</div><b class="num">{{ streak }}</b><span class="tiny fa-sl">{{ streak === 1 ? "day" : "days" }} in a row</span></div>
+      <div class="lbl"><span class="bi"><Icon name="calendar" :size="15" /></span>Last 7 days</div>
       <div class="fa-week">
         <div v-for="d in week" :key="d.day" class="fa-d" :class="d.state"><span class="dot" :title="d.state === 'reached' ? 'Reached its length' : d.state === 'short' ? 'Ended early' : 'No fast'"><Icon v-if="d.state === 'reached'" name="check" :size="14" /></span>
           <small>{{ fmt.date(d.date, { weekday: "narrow" }) }}</small></div>
       </div>
+      <!-- the run in words under the dots: a whole sentence doesn't fit the header row at 360px -->
+      <div class="tiny fa-sk"><b class="num">{{ streak }}</b>{{ sched.on ? ` scheduled fast${streak === 1 ? "" : "s"} in a row you reached` : ` ${streak === 1 ? "day" : "days"} in a row you reached your fast` }}</div>
     </div>
 
     <template v-if="trends.count">
@@ -203,13 +208,13 @@ await loaded(fasts);
       <div class="grid g4 n4 spt">
         <div class="card stat"><div class="lbl"><span class="bi"><Icon name="clock" :size="15" /></span>Average fast</div><div class="val">{{ fmt.num(trends.avgH ?? 0, 1) }}<small>h</small></div><div class="sub">{{ trends.count }} fast{{ trends.count === 1 ? "" : "s" }}</div></div>
         <div class="card stat"><div class="lbl"><span class="bi"><Icon name="check" :size="15" /></span>Reached</div><div class="val">{{ Math.round((trends.reached / trends.count) * 100) }}<small>%</small></div><div class="sub">{{ trends.reached }} of {{ trends.count }} reached their length</div></div>
-        <div class="card stat"><div class="lbl"><span class="bi"><Icon name="gauge" :size="15" /></span>Hunger</div><div class="val fa-w">{{ feel(trends.hunger) }}</div><div class="sub">{{ trends.hunger == null ? "Rate it when you end a fast" : "Average when fasts ended" }}</div></div>
-        <div class="card stat"><div class="lbl"><span class="bi"><Icon name="bolt" :size="15" /></span>Energy</div><div class="val fa-w">{{ feel(trends.energy) }}</div><div class="sub">{{ trends.energy == null ? "Rate it when you end a fast" : "Average when fasts ended" }}</div></div>
+        <div class="card stat"><div class="lbl"><span class="bi"><Icon name="gauge" :size="15" /></span>Hunger</div><div class="val fa-w">{{ feel(trends.hunger) }}</div><div class="sub">{{ trends.hunger == null ? "Rate it when you end a fast" : rated(trends.hungerN) }}</div></div>
+        <div class="card stat"><div class="lbl"><span class="bi"><Icon name="bolt" :size="15" /></span>Energy</div><div class="val fa-w">{{ feel(trends.energy) }}</div><div class="sub">{{ trends.energy == null ? "Rate it when you end a fast" : rated(trends.energyN) }}</div></div>
       </div>
     </template>
 
     <template v-if="weightLine">
-      <div class="sh"><h2>Weight since your first fast</h2></div>
+      <div class="sh"><h2>Weight since {{ fmt.date(new Date(firstStart!), { day: "numeric", month: "short", year: "numeric" }) }}</h2></div>
       <div class="card"><div class="lbl"><span class="bi"><Icon name="scale" :size="15" /></span>{{ weightLine }}</div>
         <LineChart :points="weightPts" :height="160" :fmt="(v) => fmt.num(v, 1)" :xfmt="(x) => fmt.date(new Date(x), { day: 'numeric', month: 'short' })" /></div>
     </template>
@@ -239,19 +244,20 @@ await loaded(fasts);
 /* the window picker's label as a header row, the learn cap at its right */
 .fa-lh { display: flex; align-items: center; }
 .fa-ring { position: relative; display: grid; }
-.fa-in { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+.fa-in { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--tdy); }
 .fa-in b { font-size: 32px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.5px; }
 .fa-in small { font-size: var(--fs-sm); color: var(--tx2); }
 .fa-when { color: var(--tx2); }
-.fa-at { margin-top: 8px; }
+.fa-at { margin-top: var(--hg); }
 .fa-l { min-width: 0; }
 .fa-nw { white-space: nowrap; }
 .fa-st { display: flex; align-items: center; gap: var(--hg); margin-bottom: var(--spg); }
 .fa-big { font-size: var(--fs-val); font-weight: 650; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
-.fa-big small { font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); margin-left: 6px; letter-spacing: 0; }
-.fa-sl { margin-left: 6px; }
-.fa-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: var(--hg); }
-.fa-d { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.fa-big small { font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); margin-left: var(--tdy); letter-spacing: 0; }
+.fa-sk { margin-top: var(--hg); text-align: center; }
+.fa-sk b { color: var(--tx); }
+.fa-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: var(--tdy); margin-top: var(--hg); }
+.fa-d { display: flex; flex-direction: column; align-items: center; gap: var(--tdy); }
 .fa-d small { font-size: var(--fs-xs); color: var(--tx2); }
 .fa-d .dot { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--s2); color: var(--accc); }
 .fa-d.reached .dot { background: var(--acc); }

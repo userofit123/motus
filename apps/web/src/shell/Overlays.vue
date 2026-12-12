@@ -24,7 +24,7 @@ import { toast } from "../core/toast";
 import { usePlannedReminders } from "../native/plannedNotifications";
 import { useFastWidgets } from "../native/fastWidgets";
 import { useFastReminders } from "../native/fastNotifications";
-import { useFastAuto, feelFor } from "../core/fasting";
+import { useFastAuto, useFastFeelStep, feelFor } from "../core/fasting";
 import FastFeelSheet from "../components/FastFeelSheet.vue";
 import { watchHealth } from "../native/health";
 import CommandPalette from "./CommandPalette.vue";
@@ -39,9 +39,11 @@ const me = useMe(), settings = useSettings();
 // settings are in (null before: the defaults would have the switch on)
 usePlannedReminders(() => (me.data.value ? settings.value.notifications.scheduled : null));
 useFastWidgets(() => !!me.data.value);
-// fasting (optional feature): reminders on the phone, and the schedule's auto-start and auto-end
+// fasting (optional feature): reminders on the phone, the schedule's auto-start and auto-end, and "How did you feel?"
+// once after a fast ends, however it ended
 useFastReminders(() => (me.data.value ? settings.value.notifications.fasting : null));
 useFastAuto(() => !!me.data.value);
+useFastFeelStep();
 let checked = false;
 watch(settings, (s) => {
   if (checked || !s) return; checked = true;

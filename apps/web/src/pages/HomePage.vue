@@ -41,7 +41,6 @@ import SuggestionRow from "../components/home/SuggestionRow.vue";
 import StageBar from "../components/stats/StageBar.vue";
 import { adviceWord, useDevice } from "../native/health";
 import { fastWhen as fastWhenAt, useFastActions, useFastClock } from "../core/fasting";
-import { useFasts as useFastList } from "../api/queries";
 
 const router = useRouter();
 const home = useHome();
@@ -101,9 +100,10 @@ const isOn = (id: string) => listed.value.some((x) => x.id === id && x.on);
 // counts up each second, as on the bar and the Fasting page (the first minute is shown in seconds).
 const fa = useFastActions();
 // with no fast running: the scheduled window or the eating window, and the time left in it
-const fastList = useFastList(fa.on);
-const fastNow = useFastClock(() => !!fa.running.value || s.value.fastSchedule.on || !!fa.last.value?.endedAt);
-const fastSt = computed(() => (fa.on.value ? fastStatus(s.value.fastSchedule, fastList.data.value ?? [], fastNow.value) : null));
+// the clock ticks while a fast runs or a window counts down (fastStatus gives none once an eating window without a
+// schedule has closed, so it stops then)
+const fastNow = useFastClock((t) => !!fa.running.value || (fa.on.value && fastStatus(s.value.fastSchedule, fa.list.value, t) != null));
+const fastSt = computed(() => (fa.on.value ? fastStatus(s.value.fastSchedule, fa.list.value, fastNow.value) : null));
 const fastSoFar = computed(() => (fa.running.value ? fastSeconds(fa.running.value, fastNow.value) : 0));
 const fastWindow = computed(() => { const f = fa.running.value ?? fa.last.value; return f ? fastPlanName(f.plan, f.targetH) : fastPlanName(DEFAULT_FAST_PLAN, 16); });
 // "14:05" today, "Tue 14:05" on another day (as the Fasting page)

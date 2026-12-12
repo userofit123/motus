@@ -6,6 +6,8 @@ import { DEFAULT_FAST_PLAN, TOPICS, fastPlanName, fastSeconds, fastReached, fast
 import { useFasts, useSettings, useChange, saveSettings } from "../api/queries";
 import { api } from "../api/client";
 import { invalidate } from "../api/live";
+import { sync } from "../api/replica";
+import { readStr, writeStr } from "./prefs";
 import { confirm } from "./ask";
 import { toast, toastError } from "./toast";
 import { useFmt } from "./format";
@@ -46,18 +48,18 @@ export function useFastActions() {
     const endedAt = new Date().toISOString();
     try { await endF.run(r.id, { endedAt }); } catch (e) { invalidate(FAST_TOPICS); toastError(e); return false; }
     toast(fastReached(r) ? "Fast done" : "Fast ended");
-    feelFor.value = { ...r, endedAt };
     return true;
   }
-  return { on, running, last, loaded, startLast, end, busy: computed(() => startF.busy.value || endF.busy.value) };
+  return { on, list, running, last, loaded, startLast, end, busy: computed(() => startF.busy.value || endF.busy.value) };
 }
 
 // One clock for every place that shows a fast's time counting up (the Fasting page, a fast's page, the bar, Home, the
 // quick menu): a single timer ticks each second while at least one of them is on screen with `live` true, and stops when
 // the last one goes. A place reads the time afresh when it opens and when its fast starts, so it never shows a stale moment.
+// `live` gets the time now, so a countdown can stop the clock when it runs out (looked at again each tick).
 const fastClock = ref(Date.now());
 let fastClockUsers = 0, fastClockTimer: ReturnType<typeof setInterval> | undefined;
-export function useFastClock(live: () => boolean) {
+export function useFastClock(live: (now: number) => boolean) {
   fastClock.value = Date.now();
   let mine = false;
   const use = (on: boolean) => {
@@ -67,7 +69,7 @@ export function useFastClock(live: () => boolean) {
     if (on && fastClockUsers === 1) fastClockTimer = setInterval(() => (fastClock.value = Date.now()), 1000);
     if (!fastClockUsers) { clearInterval(fastClockTimer); fastClockTimer = undefined; }
   };
-  watch(live, use, { immediate: true });
+  watch(() => live(Math.max(fastClock.value, Date.now())), use, { immediate: true });
   onScopeDispose(() => use(false));
   return readonly(fastClock);
 }
@@ -87,8 +89,26 @@ export const fastWhen = (fmt: ReturnType<typeof useFmt>["value"], ms: number, no
   return d.toDateString() === new Date(now).toDateString() ? t : `${fmt.date(d, { weekday: "short" })} ${t}`;
 };
 
-/** The fast just ended here, for the "How did you feel?" step that follows (shown by Overlays). */
+/** The fast to ask "How did you feel?" about (shown by Overlays): see useFastFeelStep. */
 export const feelFor = ref<Fast | null>(null);
+// when the newest fast asked about ended (or, before any, when this device first looked): kept on the device
+const FELT_UP_TO = "motusFastFeltUpTo";
+/** Asks once how the newest fast felt when it ended since the step was last shown and says nothing yet, however it
+ *  ended: End fast here, the schedule's auto-end, the widget, the notification, or another device. Call once, from a
+ *  component that stays mounted. */
+export function useFastFeelStep() {
+  const { list, loaded } = useRunningFast();
+  watch([loaded, list], () => {
+    if (!loaded.value || feelFor.value) return;
+    const seen = readStr(FELT_UP_TO);
+    // a device's first look: fasts that ended before it aren't asked about
+    if (!seen) { writeStr(FELT_UP_TO, new Date().toISOString()); return; }
+    const newest = list.value.filter((f) => f.endedAt).reduce<Fast | null>((b, f) => (!b || Date.parse(f.endedAt!) > Date.parse(b.endedAt!) ? f : b), null);
+    if (!newest || Date.parse(newest.endedAt!) <= Date.parse(seen)) return;
+    writeStr(FELT_UP_TO, new Date(newest.endedAt!).toISOString());
+    if (newest.hunger == null && newest.energy == null && !newest.note) feelFor.value = newest;
+  }, { immediate: true });
+}
 
 /** Skip the scheduled fast that starts on `day` (local "YYYY-MM-DD"), or take the skip back: a skipped day logs nothing
  *  and its window isn't shown as due. */
@@ -97,13 +117,19 @@ export const setSkip = (s: FastSchedule, day: string, skip: boolean) =>
 /** A fast the schedule logged that the person cancels or deletes: its day becomes skipped, so it isn't logged again. */
 export const skipIfAuto = (s: FastSchedule, f: Fast) => (f.auto ? setSkip(s, ymd(new Date(f.startedAt)), true) : undefined);
 
+/** Why the schedule's last automatic start or end didn't go through, shown in the schedule sheet; empty once one does,
+ *  or once there is nothing to do (another device did it). */
+export const autoError = ref("");
+
 // The schedule's auto-start and auto-end (Fasting → Schedule) while Motus is open: looked at each minute, when the fasts
 // or the schedule change, and when the app comes back on screen. With the app closed nothing runs, so on opening a
 // window is logged from its scheduled start (whole, when it already ended) and a fast it logged ends at its scheduled
-// end, never later. Call once, from a component that stays mounted.
+// end, never later. On a device with its own copy, not before the first sync since opening has brought in what other
+// devices did meanwhile (a fast they logged, a day they skipped); the same window logged twice is one fast anyway (its id
+// comes from the scheduled start, modules/fasts.ts). Call once, from a component that stays mounted.
 export function useFastAuto(ready: () => boolean) {
   const s = useSettings();
-  const on = computed(() => ready() && !!s.value.features.fasting && s.value.fastSchedule.on && s.value.fastSchedule.auto);
+  const on = computed(() => ready() && (!sync.on || sync.caughtUp) && !!s.value.features.fasting && s.value.fastSchedule.on && s.value.fastSchedule.auto);
   const fasts = useFasts(on);
   const tick = ref(Date.now());
   // one try per step and minute: a step refused (another device did it first) waits for the list or the next minute
@@ -117,12 +143,15 @@ export function useFastAuto(ready: () => boolean) {
     if (!on.value || !fasts.data.value || fasts.isFetching.value) return;
     const step = fastAutoStep(s.value.fastSchedule, fasts.data.value, Date.now());
     const key = JSON.stringify(step);
-    if (!step || key === tried) return;
+    if (!step) { autoError.value = ""; return; }
+    if (key === tried) return;
     tried = key;
+    // the skip list holds the start's day on this device's clock: the engine reads it with this offset
     try {
       if ("end" in step) await api.put(`/fasts/${step.end.id}`, { endedAt: step.end.endedAt });
-      else await api.post("/fasts", { ...step.start, auto: true });
-    } catch { /* already done elsewhere: the reload shows what is there */ }
+      else await api.post(`/fasts?tz=${new Date(step.start.startedAt).getTimezoneOffset()}`, { ...step.start, auto: true });
+      autoError.value = "";
+    } catch (e) { autoError.value = e instanceof Error ? e.message : String(e); } // done elsewhere: the reload shows it, and clears this
     invalidate(FAST_TOPICS);
   }, { immediate: true });
 }

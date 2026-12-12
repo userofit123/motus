@@ -112,8 +112,9 @@ async function saveWin() {
 async function del() {
   const x = f.value!, ended = !!x.endedAt;
   if (!(await confirm(ended ? "Delete this fast?" : "Cancel this fast?", { ok: ended ? "Delete" : "Cancel fast", no: "Keep", danger: true }))) return;
-  await delF.run(x.id);
+  // the skip first: deleted before it, the schedule could log the same fast again in between
   await skipIfAuto(s.value.fastSchedule, x);
+  await delF.run(x.id);
   toast(ended ? "Fast deleted" : "Fast cancelled");
   router.replace("/fasting");
 }
