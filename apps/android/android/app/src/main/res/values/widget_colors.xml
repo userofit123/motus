@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the fasting widgets (FastWidgets): the app's light look (tokens.css), the dark one in values-night -->
+<resources>
+    <color name="widget_bg">#fbf8fd</color>
+    <color name="widget_text">#1b1b22</color>
+    <color name="widget_text2">#5a5865</color>
+    <color name="widget_acc">#4355b9</color>
+    <color name="widget_on_acc">#ffffff</color>
+    <color name="widget_track">#1f1b1b22</color>
+</resources>

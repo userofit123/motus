@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FastWidgets.Running: the window, the ring with the time so far inside, when it ends, and End (Start while idle) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/wf_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center_horizontal" android:padding="12dp" android:background="@drawable/widget_bg">
+    <TextView android:id="@+id/wf_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center" android:maxLines="1" android:ellipsize="end" android:textSize="13sp" android:textStyle="bold"
+        android:textColor="@color/widget_text" />
+    <FrameLayout android:layout_width="88dp" android:layout_height="88dp" android:layout_marginTop="6dp">
+        <ImageView android:id="@+id/wf_ring" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:importantForAccessibility="no" />
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center"
+            android:orientation="vertical" android:gravity="center_horizontal">
+            <Chronometer android:id="@+id/wf_time" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textSize="16sp" android:textStyle="bold" android:textColor="@color/widget_text" />
+            <TextView android:id="@+id/wf_sub" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textSize="11sp" android:textColor="@color/widget_text2" />
+        </LinearLayout>
+    </FrameLayout>
+    <TextView android:id="@+id/wf_line" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="6dp" android:gravity="center" android:maxLines="2" android:ellipsize="end"
+        android:textSize="12sp" android:textColor="@color/widget_text2" />
+    <TextView android:id="@+id/wf_btn" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_marginTop="8dp"
+        android:minWidth="88dp" android:gravity="center" android:paddingLeft="16dp" android:paddingRight="16dp"
+        android:background="@drawable/widget_btn" android:textSize="14sp" android:textStyle="bold" android:textColor="@color/widget_on_acc" />
+</LinearLayout>

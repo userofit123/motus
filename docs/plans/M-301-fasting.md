@@ -61,8 +61,21 @@ window, end with the early-end confirm; `useFastBar`). The entries sit last in t
 bar is MiniBar's fourth, hidden on the Fasting page and the running fast's own page and not shown on the workout page's
 strips. The shells count it for the bottom room (`withbar4` added). `useFasts(enabled)` asks only while the feature is on.
 
-## Slice 7: home screen widgets
+## Slice 7: home screen widgets (Home card built; Android widgets written, not yet built or tried on a phone)
 Android widgets through the Capacitor app (`apps/android`): a running-fast widget (ring, time so far, End), a start
 widget (last window, Start), and a goals widget (this week's fasting goal ring). Plus a Home card in the web app
 (running fast or "Start fast") using the existing Home card pattern. Needs the Android widget bridge the app has
 (check `native/`); if none exists this slice adds it.
+Built: Home block `fasting` (HOME_BLOCKS, on, absent while the feature is off): the running fast's ring, time so far,
+"of 16 h", Ends and an End button, or the last fast's ring and length with Start; the card opens Fasting (or the running
+fast's page). It uses `useFastActions`, so End asks first when early, as in the + sheet.
+Android: there was no widget or deep-link bridge, so this slice adds one. The app's data lives either in the WebView
+(local accounts, PGlite) or behind a server token kept by the page, so native code can't read or write fasts itself
+without copying the sign-in out of the page. Instead the page hands the widgets a small snapshot (`native/fastWidgets.ts`
+→ `MotusWidgetsPlugin.set`, the app's private SharedPreferences; no token, nothing logged), and Start, End and taps open
+the app with an intent the plugin passes to the page (`action` event, kept until heard), which runs the same actions.
+`FastWidgets.java`: Running (2x3: ring, a Chronometer for the time so far, Ends, End/Start), Start (3x1: last window and
+Start, End while running) and Goal (3x1: the first active weekly fasting goal as a ring). Drawn again on every snapshot
+and every 30 minutes. Limits: a fast started on another device shows once Motus has opened on this phone; Start and End
+open the app rather than acting in the background. Next: build in CI (`assembleDebug`), place each widget on a phone,
+light and dark, idle and running, and check Start/End from a closed app.

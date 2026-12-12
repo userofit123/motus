@@ -50,6 +50,20 @@
         <!-- puts the recording's notification back when it is swiped away (Android 13+ allows that for a foreground service's, Android 14+ for other ongoing ones) -->
         <receiver android:name=".MotusWorkoutPlugin$RecordingSwiped" android:exported="false" />
 
+        <!-- the fasting widgets on the home screen (FastWidgets) -->
+        <receiver android:name=".FastWidgets$Running" android:label="@string/widget_fast_running" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_fast_running" />
+        </receiver>
+        <receiver android:name=".FastWidgets$Start" android:label="@string/widget_fast_start" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_fast_start" />
+        </receiver>
+        <receiver android:name=".FastWidgets$Goal" android:label="@string/widget_fast_goal" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_fast_goal" />
+        </receiver>
+
         <!-- keeps a walk's route and steps recording with the screen off; its notification is the recording's own (RecordingService) -->
         <service android:name=".RecordingService" android:exported="false" android:foregroundServiceType="location|health" />
 

@@ -22,6 +22,7 @@ import { useMe, useSettings } from "../api/queries";
 import { maybeAutoBackup } from "../core/backup";
 import { toast } from "../core/toast";
 import { usePlannedReminders } from "../native/plannedNotifications";
+import { useFastWidgets } from "../native/fastWidgets";
 import { watchHealth } from "../native/health";
 import CommandPalette from "./CommandPalette.vue";
 
@@ -34,6 +35,7 @@ const me = useMe(), settings = useSettings();
 // planned workout notifications (Android app), following the switch and the planned days; only once the account's
 // settings are in (null before: the defaults would have the switch on)
 usePlannedReminders(() => (me.data.value ? settings.value.notifications.scheduled : null));
+useFastWidgets(() => !!me.data.value);
 let checked = false;
 watch(settings, (s) => {
   if (checked || !s) return; checked = true;

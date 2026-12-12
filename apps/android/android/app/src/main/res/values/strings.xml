@@ -4,4 +4,11 @@
     <string name="title_activity_main">Motus</string>
     <string name="package_name">org.motus.app</string>
     <string name="custom_url_scheme">org.motus.app</string>
+    <!-- the fasting widgets (FastWidgets): their names and descriptions in the widget picker -->
+    <string name="widget_fast_running">Fast running</string>
+    <string name="widget_fast_running_desc">The fast running now: its ring, the time so far and End</string>
+    <string name="widget_fast_start">Start fasting</string>
+    <string name="widget_fast_start_desc">Start a fast in the window you used last</string>
+    <string name="widget_fast_goal">Fasting goal</string>
+    <string name="widget_fast_goal_desc">Your weekly fasting goal as a ring</string>
 </resources>

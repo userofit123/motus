@@ -18,11 +18,11 @@ export function useRunningFast() {
   const on = computed(() => !!s.value.features.fasting);
   const fasts = useFasts(on);
   const list = computed(() => (on.value ? (fasts.data.value ?? []) as Fast[] : []));
-  return { on, running: computed(() => list.value.find((f) => !f.endedAt) ?? null), last: computed(() => list.value[0]) };
+  return { on, running: computed(() => list.value.find((f) => !f.endedAt) ?? null), last: computed(() => list.value[0]), loaded: computed(() => on.value && !!fasts.data.value) };
 }
 
 export function useFastActions() {
-  const { on, running, last } = useRunningFast();
+  const { on, running, last, loaded } = useRunningFast();
   const fmt = useFmt();
   const startF = useChange((b: Record<string, unknown>) => api.post("/fasts", b), FAST_TOPICS, { quiet: true });
   const endF = useChange((id: string, b: Record<string, unknown>) => api.put(`/fasts/${id}`, b), FAST_TOPICS, { quiet: true });
@@ -43,7 +43,7 @@ export function useFastActions() {
     toast(fastReached(r) ? "Fast done" : "Fast ended");
     return true;
   }
-  return { on, running, last, startLast, end, busy: computed(() => startF.busy.value || endF.busy.value) };
+  return { on, running, last, loaded, startLast, end, busy: computed(() => startF.busy.value || endF.busy.value) };
 }
 
 // The bar for a fast under way, on every page but its own (the Fasting page, or that fast's page). The shells count it

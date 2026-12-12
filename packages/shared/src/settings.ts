@@ -109,8 +109,9 @@ export interface HomeBlock { id: string; on: boolean }
 // the score blocks (Health scores, off by default) are on, so switching the feature on brings them in.
 // readiness, sleep, heart and activityToday read what a band handed over (Health Connect): on, yet absent from Home and
 // Edit home until that kind of data is there. A saved layout gets them at its end.
+// fasting (optional feature, M-301): on, so switching the feature on brings the running fast or Start fast to Home.
 export const HOME_BLOCKS: HomeBlock[] = [
-  { id: "today", on: true }, { id: "readiness", on: true }, { id: "sleep", on: true }, { id: "week", on: true }, { id: "heart", on: true },
+  { id: "today", on: true }, { id: "fasting", on: true }, { id: "readiness", on: true }, { id: "sleep", on: true }, { id: "week", on: true }, { id: "heart", on: true },
   { id: "pinned", on: true }, { id: "dueSoon", on: true }, { id: "program", on: true },
   { id: "muscles", on: true }, { id: "upnext", on: true }, { id: "previous", on: true }, { id: "goals", on: true },
   { id: "suggest", on: true }, { id: "reminders", on: true }, { id: "activityToday", on: true },

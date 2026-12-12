@@ -2,9 +2,9 @@
 // Home (requirement 9): one board of blocks in your order (Edit home, from the ⋮ menu). Today leads by default; blocks are half a row on
 // a computer (a whole row on the phone) or the whole row; a half-size block left alone in its row takes the whole row. A block with nothing to say right now
 // (no reminder waiting, no goal due soon, no program running) stays away until it has; feature blocks need their feature.
-import { computed, ref } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import { num, percentChange, weekStartDate, orderGoals, dismissalPatch, HOME_BLOCKS, GLANCE_RINGS, ageOf, stepsTarget, sleepRange, type Goal, type HomeData, type HomeSuggestion, type HomePlan, type HomeRecord, type HomeGroup, type HomeWeek, type ScoreKey, type GlanceRing } from "@motus/shared";
+import { num, percentChange, weekStartDate, orderGoals, dismissalPatch, HOME_BLOCKS, GLANCE_RINGS, ageOf, stepsTarget, sleepRange, fastPlanName, fastSeconds, fastReached, DEFAULT_FAST_PLAN, type Goal, type HomeData, type HomeSuggestion, type HomePlan, type HomeRecord, type HomeGroup, type HomeWeek, type ScoreKey, type GlanceRing } from "@motus/shared";
 import { useCalendar, useHome, useSettings, saveSettings, useAchievements, useGoals, useHealthAvailable, useHealthDay, useReadiness, useHealthScores, useSleep, useDaily, useTypeName, loaded, type HealthAvailable, type ReadinessPart, type ReadinessBuilding } from "../api/queries";
 import { api } from "../api/client";
 import { invalidate, queryClient } from "../api/live";
@@ -40,6 +40,7 @@ import CalendarDay, { calendarDays } from "../components/CalendarDay.vue";
 import SuggestionRow from "../components/home/SuggestionRow.vue";
 import StageBar from "../components/stats/StageBar.vue";
 import { adviceWord, useDevice } from "../native/health";
+import { useFastActions } from "../core/fasting";
 
 const router = useRouter();
 const home = useHome();
@@ -70,6 +71,7 @@ const META: Record<string, { name: string; desc: string; icon: string; size: Siz
   feed: { name: "Recent activity", desc: "Your latest workouts and activities", icon: "history", size: "m" },
   daily: { name: "Daily log", desc: "Steps, sleep, water and mood you type in for today", icon: "note", size: "m" },
   achievements: { name: "Achievements", desc: "The latest reached and the next one", icon: "star", size: "m" },
+  fasting: { name: "Fasting", desc: "The fast running now with End fast, or Start fast in the window you used last", icon: "clock", size: "m" },
   readiness: { name: "Readiness", desc: "How ready you are to train, from last night's sleep and your heart", icon: "gauge", size: "m" },
   // named by the person's device (a getter, so Edit home follows it)
   sleep: { name: "Last night", get desc() { return `Time asleep and its stages, from your ${adviceWord(dev.value)}`; }, icon: "moon", size: "m" },
@@ -84,7 +86,7 @@ const META: Record<string, { name: string; desc: string; icon: string; size: Siz
   calendarDay: { name: "Your day", get desc() { return `Today as the Calendar shows it: your ${adviceWord(dev.value)}'s numbers, the day by hour, and your workouts and activities`; }, icon: "calendar", size: "l" },
 };
 // a block whose feature is off is absent everywhere, Edit home included
-const FEATURE: Record<string, string> = { program: "programs", daily: "dailyLog", achievements: "achievements", scoreSleep: "scores", scoreActivity: "scores", scoreStrength: "scores" };
+const FEATURE: Record<string, string> = { fasting: "fasting", program: "programs", daily: "dailyLog", achievements: "achievements", scoreSleep: "scores", scoreActivity: "scores", scoreStrength: "scores" };
 // the band's blocks are absent everywhere, Edit home included, until that kind of data has come in (as Stats' Sleep and
 // Heart tabs): the Health Connect switch is the Android app's, while the data can reach any device through the server
 const HEALTH: Record<string, (a: HealthAvailable) => boolean> = { readiness: (a) => a.sleep || a.heart, sleep: (a) => a.sleep, heart: (a) => a.heart, activityToday: (a) => a.distance || a.calories,
@@ -93,6 +95,18 @@ const avail = useHealthAvailable();
 const available = (id: string) => !!META[id] && (!FEATURE[id] || !!s.value.features[FEATURE[id]!]) && (!HEALTH[id] || (!!avail.data.value && HEALTH[id]!(avail.data.value)));
 const listed = computed(() => s.value.home.blocks.filter((x) => available(x.id)));
 const isOn = (id: string) => listed.value.some((x) => x.id === id && x.on);
+
+// ---- Fasting (M-301): the fast under way as its ring and the time so far, or Start fast in the last window. The time
+// moves on every half minute, enough for hours and minutes.
+const fa = useFastActions();
+const fastNow = ref(Date.now());
+let fastTick: ReturnType<typeof setInterval> | undefined;
+watch(fa.running, (r) => { clearInterval(fastTick); fastNow.value = Date.now(); if (r) fastTick = setInterval(() => (fastNow.value = Date.now()), 30000); }, { immediate: true });
+onBeforeUnmount(() => clearInterval(fastTick));
+const fastSoFar = computed(() => (fa.running.value ? fastSeconds(fa.running.value, fastNow.value) : 0));
+const fastWindow = computed(() => { const f = fa.running.value ?? fa.last.value; return f ? fastPlanName(f.plan, f.targetH) : fastPlanName(DEFAULT_FAST_PLAN, 16); });
+// "14:05" today, "Tue 14:05" on another day (as the Fasting page)
+const fastWhen = (ms: number) => { const d = new Date(ms); return d.toDateString() === new Date(fastNow.value).toDateString() ? fmt.value.time(d.toISOString()) : `${fmt.value.date(d, { weekday: "short" })} ${fmt.value.time(d.toISOString())}`; };
 
 // ---- data the blocks read (all from /home, except goals and achievements, which have their own queries)
 const tw = computed(() => h.value?.thisWeek ?? { workouts: 0, timeS: 0, volumeKg: 0, walkM: 0 });
@@ -696,6 +710,22 @@ await loaded(home, ach, avail, hDay, ready, nightsQ, dailyQ, todayCal);
              opens that night there. The ring is the size of the score blocks' and, like theirs, holds no number; the line under it
              gives its percent, so it doesn't read as a score (M-264), even for a nap, whose
              reason for being left out follows as on Stats → Sleep's night -->
+        <!-- fasting: the running fast's ring and time so far with End, or the last window with Start; opens the Fasting page -->
+        <div v-else-if="id === 'fasting'" class="card hb sz-m click has-cover" :data-solo="solo.has(id) || undefined">
+          <button class="cover" aria-label="Open Fasting" @click="go(fa.running.value ? `/fasting/${fa.running.value.id}` : '/fasting')" />
+          <div class="ch"><span class="bi"><Icon name="clock" :size="15" /></span><span class="t grow">Fasting</span><span class="tiny">{{ fastWindow }}</span></div>
+          <div v-if="fa.running.value" class="row">
+            <Ring :pct="fastSoFar / (fa.running.value.targetH * 3600)" :size="40" :done="fastReached(fa.running.value, fastNow)" />
+            <div class="grow" style="min-width:0"><div class="big">{{ fmt.dur(fastSoFar, true) }}<small>of {{ fa.running.value.targetH }} h</small></div>
+              <div class="tiny ellipsis">{{ fastReached(fa.running.value, fastNow) ? "Length reached" : `Ends ${fastWhen(new Date(fa.running.value.startedAt).getTime() + fa.running.value.targetH * 3600000)}` }}</div></div>
+            <button class="btn s o keep over" :disabled="fa.busy.value" @click="fa.end()">End</button></div>
+          <div v-else class="row">
+            <Ring :pct="fa.last.value ? fastSeconds(fa.last.value) / (fa.last.value.targetH * 3600) : 0" :size="40" :done="!!fa.last.value && fastReached(fa.last.value)" />
+            <div class="grow" style="min-width:0"><div class="big">{{ fa.last.value ? fmt.dur(fastSeconds(fa.last.value), true) : "-" }}<small>{{ fa.last.value ? "last fast" : "no fasts yet" }}</small></div>
+              <div class="tiny ellipsis">{{ fa.last.value?.endedAt ? `Ended ${fastWhen(new Date(fa.last.value.endedAt).getTime())}` : "Time a fast against a window" }}</div></div>
+            <button class="btn s o keep over" :disabled="fa.busy.value" @click="fa.startLast()">Start</button></div>
+        </div>
+
         <div v-else-if="id === 'sleep' && night" class="card hb sz-m click" :data-solo="solo.has(id) || undefined" v-bind="link(`/stats?tab=sleep&day=${night.date}`)">
           <div class="ch"><span class="bi"><Icon name="moon" :size="15" /></span><span class="t grow">{{ nightName }}</span><span class="tiny">{{ fmt.time(night.startAt) }}-{{ fmt.time(night.endAt) }}</span></div>
           <div class="row"><div class="big grow">{{ mins(asleepMin(night)) }}<small>{{ nightShort ? "short record" : "asleep" }}</small></div><NightRing :night="night" :size="40" /></div>

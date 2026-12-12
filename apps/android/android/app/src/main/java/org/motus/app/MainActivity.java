@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(MotusWorkoutPlugin.class);
         registerPlugin(MotusBarsPlugin.class);
         registerPlugin(MotusHealthPlugin.class);
+        registerPlugin(MotusWidgetsPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

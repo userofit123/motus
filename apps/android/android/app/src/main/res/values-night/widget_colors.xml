@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_bg">#111218</color>
+    <color name="widget_text">#e6e4ea</color>
+    <color name="widget_text2">#a9a7b3</color>
+    <color name="widget_acc">#b9c3ff</color>
+    <color name="widget_on_acc">#111218</color>
+    <color name="widget_track">#29e6e4ea</color>
+</resources>
