@@ -415,7 +415,7 @@ html.phone .tst { bottom: calc(var(--tabh) + 76px + var(--sb)); }
 .tst > div { pointer-events: auto; background: var(--tx); color: var(--bg); border-radius: 14px; padding: 11px 16px; font-size: 13.5px; font-weight: 500; display: flex; gap: 14px; align-items: center; box-shadow: var(--shadow-pop); animation: su .2s var(--ease); max-width: min(520px, calc(100vw - 32px)); }
 .tst > div.err { background: var(--neg); color: #fff; }
 .tst > div.pr { background: linear-gradient(135deg, #f5c242, #f08a5d); color: #2a1600; }
-.tst button { border: 0; background: none; color: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.tst button { white-space: nowrap; flex: none; border: 0; background: none; color: inherit; font-weight: 700; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---------- desktop rail extras ---------- */
 nav .navb .acct { width: 40px; height: 40px; border-radius: 50%; background: var(--s2); display: grid; place-items: center; font-weight: 700; font-size: 14px; cursor: pointer; border: 0; color: var(--tx); }

@@ -25,7 +25,7 @@ import org.json.JSONObject;
 
 /**
  * Fasting on the home screen (M-301): Running (the fast under way as a ring with the time so far, and End), Start (the
- * window used last, and Start; End while one runs) and Goal (this week's fasting goal as a ring). They draw only what
+ * window Start uses, and Start; End while one runs) and Goal (this week's fasting goal as a ring). They draw only what
  * the app handed over (MotusWidgetsPlugin), kept in the app's private storage: no sign-in, no server, no database, so
  * local and server accounts work the same. Start and End open the app, which does it the way the + sheet does (an early
  * end asks first). The time so far counts on its own (a Chronometer); the ring is drawn again every 30 minutes.
@@ -96,7 +96,7 @@ public final class FastWidgets {
 
     private static RemoteViews start(Context ctx, JSONObject s) {
         RemoteViews v = new RemoteViews(ctx.getPackageName(), R.layout.widget_fast_start);
-        JSONObject r = s == null ? null : s.optJSONObject("running"), last = s == null ? null : s.optJSONObject("last");
+        JSONObject r = s == null ? null : s.optJSONObject("running"), next = s == null ? null : s.optJSONObject("next");
         v.setOnClickPendingIntent(R.id.wf_root, open(ctx, "fasting", 50));
         if (r != null) {
             long end = r.optLong("startedAt") + Math.round(r.optDouble("targetH") * 3600000);
@@ -105,7 +105,7 @@ public final class FastWidgets {
             button(ctx, v, R.id.wf_btn, "End", "end", 51);
         } else if (s != null && s.optBoolean("on")) {
             v.setTextViewText(R.id.wf_title, "Start fasting");
-            v.setTextViewText(R.id.wf_line, last != null ? last.optString("window") + ", the window you used last" : "Time a fast against a window such as 16:8");
+            v.setTextViewText(R.id.wf_line, startLine(next));
             button(ctx, v, R.id.wf_btn, "Start", "start", 52);
         } else {
             v.setTextViewText(R.id.wf_title, "Fasting");
@@ -134,6 +134,13 @@ public final class FastWidgets {
     }
 
     // ---- pieces they share
+
+    /** the window Start uses and where it comes from (worded as the + sheet's Start fasting) */
+    private static String startLine(JSONObject next) {
+        String from = next == null ? "" : next.optString("from");
+        String why = from.equals("schedule") ? "your schedule's window" : from.equals("chosen") ? "your fasting window" : from.equals("last") ? "the window you used last" : "";
+        return why.isEmpty() ? "Time a fast against a window such as 16:8" : next.optString("window") + ", " + why;
+    }
 
     /** what an idle widget says: the last fast, or why there is nothing to show */
     private static String idleLine(JSONObject s, JSONObject last) {

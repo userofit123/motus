@@ -168,12 +168,9 @@ await loaded(fasts);
 
     <div v-if="isNew" class="card fa-new">
       <div class="lbl"><span class="bi"><Icon name="clock" :size="15" /></span>How fasting works</div>
-      <p class="fa-p">A fast is time without food, timed against a window. 16:8 means 16 hours without food, then 8 hours to eat.</p>
-      <ol class="fa-steps">
-        <li><b>1</b><span>Pick a window below and tap Start fast. Motus counts the hours and shows when you reach your length.</span></li>
-        <li><b>2</b><span>Fast at the same time most days? Set a schedule to see how long is left to fast or eat.</span></li>
-      </ol>
-      <div class="fa-acts"><button class="btn o" @click="scheduling = true">Set a schedule</button><button class="qb acc" @click="router.push('/settings/fasting')">All fasting settings</button></div>
+      <p class="fa-p">A fast is time without food. 16:8 means 16 hours without food, then 8 hours to eat.</p>
+      <p class="fa-p">Fast at the same time most days? Set a schedule to see how long is left to fast or eat.</p>
+      <div class="fa-acts"><button class="btn o" @click="scheduling = true">Set a schedule</button></div>
     </div>
 
     <div v-if="running" class="card fa-now">
@@ -193,7 +190,7 @@ await loaded(fasts);
     </div>
 
     <div v-if="!running" class="card">
-      <div class="fld"><div class="flbl fa-lh"><span class="grow">Window</span><LearnButton topic="fasting" /></div><ChoiceTiles v-model="plan" :options="FAST_PLAN_OPTS" label="Window" min="max(150px, calc(25% - 8px))" /></div>
+      <div class="fld"><div class="flbl fa-lh"><span class="grow">Window</span><LearnButton topic="fasting" /></div><ChoiceTiles v-model="plan" :options="FAST_PLAN_OPTS" label="Window" min="max(120px, calc(25% - 8px))" /></div>
       <div v-if="plan === CUSTOM_FAST" class="fld"><label>Hours without food</label><NumStep :value="customH" :min="FAST_MIN_H" :max="FAST_MAX_H" unit="h" label="Hours without food" @set="(v) => (customH = v)" /></div>
       <div class="fld"><label>Started</label><div class="seg"><button :class="{ on: !earlier }" @click="earlier = false">{{ status?.kind === "fast" ? `At ${when(new Date(status.from).toISOString())}` : "Now" }}</button><button :class="{ on: earlier }" @click="earlier = true">Earlier</button></div>
         <div v-if="earlier" class="frow fa-at"><DatePicker v-model="startDay" title="Day" :max="today" /><TimePicker v-model="startTime" title="Start" /></div></div>
@@ -280,8 +277,5 @@ await loaded(fasts);
 .fa-w { font-size: var(--fs-lg); }
 .fa-new { margin-bottom: var(--spg); }
 .fa-p { margin: var(--hg) 0 0; color: var(--tx2); }
-.fa-steps { list-style: none; margin: var(--hg) 0 0; padding: 0; display: grid; gap: var(--hg); }
-.fa-steps li { display: flex; align-items: flex-start; gap: var(--hg); }
-.fa-steps b { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--s2); color: var(--acc); font-size: var(--fs-sm); }
 .fa-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hg); margin-top: var(--hg); }
 </style>

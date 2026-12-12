@@ -32,8 +32,10 @@ export function useFastWidgets(ready: () => boolean) {
     return {
       on: true,
       running: r ? { startedAt: new Date(r.startedAt).getTime(), targetH: r.targetH, window: fastPlanName(r.plan, r.targetH) } : null,
-      // the window Start uses (as the app's own Start: core/fasting.ts), and the last fast's length for the start widget's line
-      last: l ? { window: fastPlanName(w.plan, w.targetH), length: l.endedAt ? fmt.value.dur(fastSeconds(l), true) : "" } : null,
+      // the window Start uses and where it comes from (as the app's own Start: core/fasting.ts), for the start widget's line
+      next: { window: fastPlanName(w.plan, w.targetH), from: w.from },
+      // the last fast's own window and length, for the idle widgets' line
+      last: l ? { window: fastPlanName(l.plan, l.targetH), length: l.endedAt ? fmt.value.dur(fastSeconds(l), true) : "" } : null,
       goal: g?.progress ? { title: g.title, pct: Math.min(1, g.progress.pct), done: g.progress.done,
         value: `${goalValue(g, g.progress.current, fmt.value)} ${goalUnit(g, g.progress.current, fmt.value)}`.trim(), target: goalTarget(g, fmt.value) } : null,
     };

@@ -47,13 +47,13 @@ const schedText = computed(() => {
 <template>
   <p class="muted" style="margin:0">How you fast: your window, an optional schedule and reminders. Start and end fasts, and see how they went, on the <button class="lnk inl" @click="router.push('/fasting')">Fasting page</button>.</p>
 
-  <div class="sh"><h2>Your window</h2></div>
-  <!-- a schedule brings its own window: one window at a time, set where it applies -->
+  <div class="sh"><h2>Your fasting window</h2></div>
+  <!-- a schedule brings its own window: one window at a time, changed only in the schedule's Edit -->
   <div v-if="sched.on" class="card">
-    <div class="li"><div class="grow"><div class="t">{{ fastPlanName(sched.plan, sched.targetH) }}</div><div class="s">Set by your schedule while it is on</div></div><button class="qb acc" @click="scheduling = true">Change</button></div>
+    <div class="li"><div class="grow"><div class="t">{{ fastPlanName(sched.plan, sched.targetH) }}</div><div class="s">Set by your schedule while it is on</div></div></div>
   </div>
   <div v-else class="card">
-    <div class="fld"><ChoiceTiles v-model="win" :options="opts" label="Your window" min="max(150px, calc(25% - 8px))" /></div>
+    <div class="fld"><ChoiceTiles v-model="win" :options="opts" label="Your fasting window" min="max(120px, calc(25% - 8px))" /></div>
     <div v-if="win === CUSTOM_FAST" class="fld"><label>Hours without food</label>
       <NumStep :value="s.fastWindow?.targetH ?? 16" :min="FAST_MIN_H" :max="FAST_MAX_H" unit="h" label="Hours without food" @set="(v) => saveSettings({ fastWindow: { plan: CUSTOM_FAST, targetH: v } })" /></div>
     <p class="tiny" style="margin:0">New fasts start in this window, wherever you tap Start. For a single fast, you can pick another one on the Fasting page.</p>
@@ -69,9 +69,10 @@ const schedText = computed(() => {
   <div class="card">
     <label class="tgl"><div class="grow"><div class="t">Reminders</div><div class="s">When a fast reaches its length and 30 min before your eating window closes, in the Android app</div></div>
       <span class="tg"><input type="checkbox" :checked="s.notifications.fasting" @change="saveSettings({ notifications: { fasting: ($event.target as HTMLInputElement).checked } })" /></span></label>
-    <div class="li"><div class="grow"><div class="t">Fasting goals</div><div class="s">How often you reach your length, or hours fasted, e.g. 5 fasts a week</div></div><button class="qb acc" @click="router.push('/goals')">Open</button></div>
+    <div class="li"><div class="grow"><div class="t">Fasting goals</div><div class="s">How often you fast the full length, or how many hours you fast, such as 5 fasts a week</div></div><button class="qb acc" @click="router.push('/goals')">Open</button></div>
   </div>
 
+  <div class="sh"><h2>Fasting on or off</h2></div>
   <div class="card">
     <label class="tgl"><div class="grow"><div class="t">Fasting</div><div class="s">The Fasting page, its Home card and Start fasting. Switched off, they're hidden and your fasts are kept.</div></div>
       <span class="tg"><input type="checkbox" checked @change="saveSettings(featurePatch('fasting', ($event.target as HTMLInputElement).checked))" /></span></label>

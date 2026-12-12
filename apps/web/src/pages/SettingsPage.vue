@@ -51,11 +51,11 @@ const integrationsHint = computed(() => [s.value.features.healthConnect && "Heal
 const GROUPS = computed<[string, Section[]][]>(() => [
   ["You", [["account", "Account", "user", "Name, password, devices, sync"],
     // the apps keep several servers and on-device accounts; in a browser the server is the site, so this only names it
-    (globalThis as any).motusNative?.accounts ? ["accounts", "Servers & accounts", "server", "Switch, add or remove a server"] : ["accounts", "Server", "server", location.host],
-    // fasting is set up in one place while it is on (it is nutrition, so not under Training)
-    ...(s.value.features.fasting ? [["fasting", "Fasting", "clock", "Window, schedule, reminders"] as Section] : [])]],
-  ["Training", [["workout", "Workout defaults", "dumbbell", "Rest times, sets, timer, sounds, progression"], ["activities", "Activity types", "walk", "Walk, run, ride and your own"], ["features", "Features", "sparkle", "Switch extras on or off"]]],
-  ["App", [["units", "Units & formats", "scale", "kg or lb, dates, work week"], ["appearance", "Appearance", "palette", "Colours, style, layout"], ["notifications", "Notifications", "bell", "Planned workouts"]]],
+    (globalThis as any).motusNative?.accounts ? ["accounts", "Servers & accounts", "server", "Switch, add or remove a server"] : ["accounts", "Server", "server", location.host]]],
+  ["Training", [["workout", "Workout defaults", "dumbbell", "Rest times, sets, timer, sounds, progression"], ["activities", "Activity types", "walk", "Walk, run, ride and your own"],
+    // fasting is set up in one place while it is on
+    ...(s.value.features.fasting ? [["fasting", "Fasting", "clock", "Fasting window, schedule, reminders"] as Section] : []), ["features", "Features", "sparkle", "Switch extras on or off"]]],
+  ["App", [["units", "Units & formats", "scale", "kg or lb, dates, work week"], ["appearance", "Appearance", "palette", "Colours, style, layout"], ["notifications", "Notifications", "bell", s.value.features.fasting ? "Planned workouts, fasting" : "Planned workouts"]]],
   ["Your data", [["backup", "Backup & restore", "download", "A copy of everything"], ["data", "Export & import", "upload", "Motus files, CSV, other apps"], ["log", "Activity log", "history", "Everything you changed"],
     // what comes in from outside (Health Connect) or goes out (API tokens, Ask Claude) is your data too
     ...(s.value.features.apiTokens || s.value.features.mcp || s.value.features.healthConnect || avail.data.value?.imports ? [["integrations", "Integrations", "link", integrationsHint.value] as Section] : [])]],
@@ -78,7 +78,7 @@ function setFeature(id: string, on: boolean) {
   const soundWasOff = !s.value.workout.sound;
   void set(featurePatch(id, on));
   // fasting just switched on: its own settings (window, schedule) are one tap away
-  if (id === "fasting" && on) toast("Fasting is on. It's on Home and has its own page", { action: { label: "Set up", run: () => go("fasting") }, ms: 6000 });
+  if (id === "fasting" && on) toast("Fasting is on. Pick your fasting window and schedule?", { action: { label: "Set up", run: () => go("fasting") }, ms: 6000 });
   if (id !== "voice" || !on) return;
   if (soundWasOff) toast("Voice cues and Play sounds are on: the voice comes after the rest over sound", { ms: 6000 });
   previewVoice(s.value.workout);
