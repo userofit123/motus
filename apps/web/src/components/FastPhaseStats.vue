@@ -17,12 +17,12 @@ const fmt = useFmt();
   <div class="card fps">
     <div class="lbl"><span class="bi"><Icon name="flame" :size="15" /></span>Phases reached</div>
     <div v-for="r in st.phases" :key="r.phase.id" class="fps-r" :class="{ none: !r.reached }">
-      <div class="fps-t"><span class="t">{{ r.phase.name }}</span><small>from {{ r.phase.fromH }} h</small></div>
+      <div class="fps-l"><span class="t">{{ r.phase.name }}</span><b class="num">{{ r.reached ? `Reached in ${r.reached} of ${st.count} ${st.count === 1 ? "fast" : "fasts"}` : "Not reached in any fast" }}</b></div>
       <span class="fps-bar"><span :style="{ width: `${st.count ? (r.reached / st.count) * 100 : 0}%` }" /></span>
-      <div class="fps-v"><b class="num">{{ r.reached }} of {{ st.count }}</b><small>{{ r.reached ? `avg ${fmt.dur(r.avgSec, true)} in it` : "not reached" }}</small></div>
+      <div class="fps-l"><small>{{ r.phase.fromH ? `Starts ${r.phase.fromH} h into a fast` : "Starts when the fast starts" }}</small><small v-if="r.reached">Average time in this phase: {{ fmt.dur(r.avgSec, true) }}</small></div>
     </div>
     <button v-if="st.longestKetosis" type="button" class="fps-k" @click="router.push(`/fasting/${st.longestKetosis.id}`)">
-      <span class="grow">Longest in {{ FAST_PHASES[KETOSIS_PHASE]!.name.toLowerCase() }} or deeper<small>{{ fmt.date(st.longestKetosis.endedAt, { day: "numeric", month: "short", year: "numeric" }) }}</small></span>
+      <span class="grow">Longest time in {{ FAST_PHASES[KETOSIS_PHASE]!.name.toLowerCase() }} or deeper<small>{{ fmt.date(st.longestKetosis.endedAt, { day: "numeric", month: "short", year: "numeric" }) }}</small></span>
       <b class="num">{{ fmt.dur(st.longestKetosis.sec, true) }}</b><Icon name="right" :size="14" />
     </button>
     <p class="tiny fps-n">Phase hours are approximate and vary from person to person.</p>
@@ -32,13 +32,12 @@ const fmt = useFmt();
 <style scoped>
 .fps { display: flex; flex-direction: column; gap: var(--hg); }
 .fps .lbl { margin: 0; }
-/* name, a bar for the share of fasts, the count and average: fixed text columns so every row's bar starts and ends
-   in line; the bar takes what is left */
-.fps-r { display: grid; grid-template-columns: 7.5em 1fr 7em; align-items: center; column-gap: var(--hg); }
-.fps-t, .fps-v { display: flex; flex-direction: column; min-width: 0; }
-.fps-v { align-items: flex-end; white-space: nowrap; }
-.fps-t small, .fps-v small { font-size: var(--fs-xs); color: var(--tx2); }
-.fps-v b { font-weight: 600; font-variant-numeric: tabular-nums; }
+/* each phase: its name and how many fasts reached it, a bar for the share, then when it starts and the average time in it;
+   the text wraps between whole phrases on a narrow screen */
+.fps-r { display: flex; flex-direction: column; gap: var(--tdy); }
+.fps-l { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: var(--hg); }
+.fps-l small { font-size: var(--fs-xs); color: var(--tx2); }
+.fps-l b { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
 .fps-r.none .t { color: var(--tx2); }
 .fps-bar { height: 8px; border-radius: 4px; background: var(--s2); overflow: hidden; }
 .fps-bar > span { display: block; height: 100%; background: var(--acc); border-radius: 4px; }

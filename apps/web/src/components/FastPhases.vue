@@ -9,7 +9,6 @@ import { computed, ref } from "vue";
 import { FAST_PHASES, FAST_PHASE_NOTE, fastPhaseNow, fastPhaseTimes, fastSeconds, type Fast } from "@motus/shared";
 import { useFmt } from "../core/format";
 import { fastWhen } from "../core/fasting";
-import DotLine from "./DotLine.vue";
 
 const p = defineProps<{ fast: Fast; now: number; full?: boolean; hr?: [number, number][] }>();
 const fmt = useFmt();
@@ -27,8 +26,8 @@ const bpm = computed(() => times.value.map((t) => {
 }));
 const head = computed(() => {
   const n = at.value, F = fmt.value;
-  if (!running.value) return [`${F.dur(n.inSec, true)} in it before the fast ended`];
-  return [`${F.dur(n.inSec, true)} in it`, n.next ? `${n.next.name} from ${fastWhen(F, n.nextAt!, p.now)}` : "The last phase"];
+  if (!running.value) return [`Time in this phase before the fast ended: ${F.dur(n.inSec, true)}`];
+  return [`Time in this phase: ${F.dur(n.inSec, true)}`, n.next ? `Next phase: ${n.next.name}, starts at ${fastWhen(F, n.nextAt!, p.now)}` : "This is the last phase"];
 });
 // the phase whose line is open: one at a time, tapped again to close
 const open = ref<number | null>(null);
@@ -38,9 +37,9 @@ const pick = (i: number) => (open.value = open.value === i ? null : i);
 <template>
   <div class="fph">
     <div class="fph-head">
-      <small>{{ running ? "Phase now" : "Deepest phase reached" }}</small>
+      <small>{{ running ? "Current phase" : "Deepest phase reached" }}</small>
       <b>{{ at.phase.name }}</b>
-      <DotLine class="tiny" :parts="head" />
+      <small v-for="h in head" :key="h">{{ h }}</small>
     </div>
     <div class="fph-strip" role="list">
       <button v-for="(t, i) in times" :key="t.phase.id" type="button" role="listitem" class="fph-step" :class="{ cur: i === at.i, on: open === i, ahead: !t.reached }" :aria-expanded="open === i"
@@ -56,10 +55,13 @@ const pick = (i: number) => (open.value = open.value === i ? null : i);
         <span class="fph-dot" :class="{ cur: i === at.i, done: t.reached && i !== at.i }" />
         <span class="fph-rl"><span class="t">{{ t.phase.name }}</span><small>{{ range(t) }}</small></span>
         <span class="fph-rv">
-          <b v-if="t.reached" class="num">{{ fmt.dur(t.spent, true) }}</b>
-          <b v-else-if="running" class="num">{{ fastWhen(fmt, start + t.from * 1000, now) }}</b>
-          <b v-else>-</b>
-          <small>{{ t.reached ? (bpm[i] != null ? `avg ${bpm[i]} bpm` : i === at.i && running ? "so far" : "in this phase") : running ? "starts" : "not reached" }}</small>
+          <template v-if="t.reached">
+            <b class="num">{{ fmt.dur(t.spent, true) }}</b>
+            <small>{{ i === at.i && running ? "Time so far in this phase" : "Time in this phase" }}</small>
+            <small v-if="bpm[i] != null">Average heart rate {{ bpm[i] }} bpm</small>
+          </template>
+          <b v-else-if="running" class="num">Starts at {{ fastWhen(fmt, start + t.from * 1000, now) }}</b>
+          <small v-else>Not reached</small>
         </span>
         <span v-if="open === i" class="fph-exp">{{ t.phase.line }}</span>
       </button>
@@ -80,7 +82,7 @@ const pick = (i: number) => (open.value = open.value === i ? null : i);
 .fph-bar { width: 100%; height: 8px; border-radius: 4px; background: var(--s2); overflow: hidden; }
 .fph-step.on .fph-bar { background: var(--ol); }
 .fph-bar > span { display: block; height: 100%; background: var(--acc); border-radius: 4px; }
-.fph-nm { font-size: var(--fs-xs); line-height: 1.25; text-align: center; overflow-wrap: anywhere; }
+.fph-nm { font-size: 10px; line-height: 1.25; text-align: center; word-break: keep-all; }
 .fph-step.cur .fph-nm { color: var(--tx); font-weight: 650; }
 .fph-step small { font-size: var(--fs-xs); color: var(--tx2); }
 .fph-line { margin: 0; font-size: var(--fs-sm); color: var(--tx2); text-align: center; }

@@ -112,7 +112,7 @@ const fastPh = computed(() => {
   if (!f) return null;
   const n = fastPhaseNow(f, fastNow.value), F = fmt.value;
   return { times: fastPhaseTimes(fastSeconds(f, fastNow.value)),
-    line: [n.phase.name, `${F.dur(n.inSec, true)} in it`, n.next ? `${n.next.name} from ${fastWhenAt(F, n.nextAt!, fastNow.value)}` : "The last phase"].join(" · ") };
+    lines: [`Current phase: ${n.phase.name}`, `Time in this phase: ${F.dur(n.inSec, true)}`, n.next ? `Next phase: ${n.next.name}, starts at ${fastWhenAt(F, n.nextAt!, fastNow.value)}` : "This is the last phase"] };
 });
 const fastWindow = computed(() => { const f = fa.running.value ?? nextFastWindow(s.value.fastSchedule, s.value.fastWindow, fa.last.value); return fastPlanName(f.plan, f.targetH); });
 // "14:05" today, "Tue 14:05" on another day (as the Fasting page)
@@ -726,7 +726,7 @@ await loaded(home, ach, avail, hDay, ready, nightsQ, dailyQ, todayCal);
             <button class="btn s o keep over" :disabled="fa.busy.value" @click="fa.end()">End</button></div>
           <div v-if="fastPh" class="fphs">
             <span class="fphs-s" aria-hidden="true"><span v-for="(t, i) in fastPh.times" :key="t.phase.id"><span :style="{ width: `${t.fill * 100}%` }" /></span></span>
-            <div class="tiny ellipsis">{{ fastPh.line }}</div></div>
+            <div v-for="l in fastPh.lines" :key="l" class="tiny">{{ l }}</div></div>
           <div v-else-if="fastSt" class="row">
             <Ring :pct="Math.min(1, (fastNow - fastSt.from) / (fastSt.until - fastSt.from))" :size="40" />
             <div class="grow" style="min-width:0"><div class="big">{{ fmt.dur(Math.max(0, Math.round((fastSt.until - fastNow) / 1000)), true) }}<small>{{ fastSt.kind === "fast" ? "left to fast" : "left to eat" }}</small></div>

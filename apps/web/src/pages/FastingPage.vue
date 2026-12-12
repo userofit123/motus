@@ -257,7 +257,7 @@ await loaded(fasts);
       <div class="card flush"><div class="list">
         <div v-for="f in shown" :key="f.id" class="li click" @click="router.push(`/fasting/${f.id}`)">
           <Ring :pct="fastSeconds(f) / (f.targetH * 3600)" :size="34" :stroke="4" :done="fastReached(f)" />
-          <div class="grow fa-l"><div class="t">{{ fastPlanName(f.plan, f.targetH) }} fast</div><DotLine class="s" :parts="[fmt.date(f.endedAt, { weekday: 'short', day: 'numeric', month: 'short' }), span(f), fastPhaseNow(f).phase.name]" /></div>
+          <div class="grow fa-l"><div class="t">{{ fastPlanName(f.plan, f.targetH) }} fast</div><DotLine class="s" :parts="[fmt.date(f.endedAt, { weekday: 'short', day: 'numeric', month: 'short' }), span(f), `Deepest phase: ${fastPhaseNow(f).phase.name}`]" /></div>
           <b class="num fa-nw">{{ fmt.dur(fastSeconds(f), true) }}</b>
           <Menu :items="menuFor(f)" label="Fast options" />
         </div></div>

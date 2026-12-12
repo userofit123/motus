@@ -21,14 +21,14 @@ const pos = (v: number) => ((v - lo.value) / (hi.value - lo.value)) * 100;
     <p v-if="!hr.all" class="tiny fph-hr-n">No heart rate from your band during the fasts in this period.</p>
     <template v-else>
       <div v-for="r in rows" :key="r.phase.id" class="fph-hr-r" :class="{ none: !r.h?.n }">
-        <div class="fph-hr-t"><span class="t">{{ r.phase.name }}</span><small>{{ r.h?.fasts ? `${r.h.fasts} ${r.h.fasts === 1 ? "fast" : "fasts"}` : "no readings" }}</small></div>
+        <div class="fph-hr-l"><span class="t">{{ r.phase.name }}</span><b v-if="r.h?.n" class="num">Average {{ r.h.avg }} bpm</b><small v-else>No heart rate readings</small></div>
         <span class="fph-hr-bar">
           <template v-if="r.h?.n">
             <span class="rng" :style="{ left: `${pos(r.h.min!)}%`, width: `${pos(r.h.max!) - pos(r.h.min!)}%` }" />
             <span class="avg" :style="{ left: `${pos(r.h.avg!)}%` }" />
           </template>
         </span>
-        <div class="fph-hr-v"><template v-if="r.h?.n"><b class="num">{{ r.h.avg }} bpm</b><small class="num">{{ r.h.min }}-{{ r.h.max }}</small></template><small v-else>-</small></div>
+        <div v-if="r.h?.n" class="fph-hr-l"><small>From {{ r.h.fasts }} {{ r.h.fasts === 1 ? "fast" : "fasts" }}</small><small class="num">Range {{ r.h.min }}-{{ r.h.max }} bpm</small></div>
       </div>
       <p class="tiny fph-hr-n">The average, and the lowest to highest reading, from your band during {{ hr.all.fasts }} {{ hr.all.fasts === 1 ? "fast" : "fasts" }}.</p>
     </template>
@@ -38,12 +38,11 @@ const pos = (v: number) => ((v - lo.value) / (hi.value - lo.value)) * 100;
 <style scoped>
 .fph-hr { display: flex; flex-direction: column; gap: var(--hg); }
 .fph-hr .lbl { margin: 0; }
-/* the same columns as the Phases reached card, so the two cards line up one above the other */
-.fph-hr-r { display: grid; grid-template-columns: 7.5em 1fr 7em; align-items: center; column-gap: var(--hg); }
-.fph-hr-t, .fph-hr-v { display: flex; flex-direction: column; min-width: 0; }
-.fph-hr-v { align-items: flex-end; white-space: nowrap; }
-.fph-hr-t small, .fph-hr-v small { font-size: var(--fs-xs); color: var(--tx2); }
-.fph-hr-v b { font-weight: 600; font-variant-numeric: tabular-nums; }
+/* the same rows as the Phases reached card, so the two cards line up one above the other */
+.fph-hr-r { display: flex; flex-direction: column; gap: var(--tdy); }
+.fph-hr-l { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: var(--hg); }
+.fph-hr-l small { font-size: var(--fs-xs); color: var(--tx2); }
+.fph-hr-l b { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
 .fph-hr-r.none .t { color: var(--tx2); }
 .fph-hr-bar { position: relative; height: 8px; border-radius: 4px; background: var(--s2); }
 .fph-hr-bar .rng { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: color-mix(in srgb, var(--acc) 35%, transparent); }
