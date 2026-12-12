@@ -1,7 +1,10 @@
 # Motus: working notes
 
 ## Task queue
-The chat message "Work the queue" means: read and follow `workflow/RUNNER.md` (tasks from the Focus list "Motus", account "Server"). Otherwise tasks come from the chat as usual.
+The chat message "Work the queue" means: work this project's Priore list (Focus list "Motus", account
+"Server") with the shared queue runner, for this project only: follow /home/rr/WWS/runner/CLAUDE.md as if
+told `monitor motus`, with /home/rr/WWS/runner/shared-rules.md and `workflow/RUNNER.md`. The usual way is a
+chat opened on /home/rr/WWS/runner and the message "monitor". Otherwise tasks come from the chat as usual.
 
 Self-hosted fitness tracker. Plan: PLAN.md (decisions in §16, anti-bloat rules in §10.0). Research: RESEARCH.md.
 
