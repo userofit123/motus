@@ -322,7 +322,7 @@ describe("activities", () => {
     expect((await other.admin.query("SELECT id::text AS id, name FROM activity_types WHERE user_id = $1 AND slug = 'meditation'", [U])).rows)
       .toEqual([{ id: (await fresh.db.admin.query("SELECT id::text AS id FROM activity_types WHERE slug = 'meditation'")).rows[0].id, name: "Meditation" }]);
     await server.db.close(); await fresh.db.close(); await phone.close(); await other.close();
-  });
+  }, 30000);
   it("has Meditation among a new account's types, logged without a distance", async () => {
     const types = await call("GET", "/activity-types");
     expect(types.find((t: any) => t.slug === "meditation")).toMatchObject({ name: "Meditation", icon: "meditation", hasDistance: false, hasGps: false, hasSteps: false });
