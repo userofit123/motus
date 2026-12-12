@@ -17,7 +17,7 @@ import { logSheet, activitySheet, bodySheet, dailySheet } from "../core/ui";
 import { ago, useFmt } from "../core/format";
 import { recording, recTypeName } from "../workout/recording";
 import { iv, ivRunning } from "../workout/intervals";
-import { useFastActions } from "../core/fasting";
+import { useFastActions, useFastClock } from "../core/fasting";
 import { fastPlanName, fastSeconds } from "@motus/shared";
 import Sheet from "../components/Sheet.vue";
 import Icon from "../components/Icon.vue";
@@ -32,6 +32,8 @@ const home = useHome();
 const s = useSettings();
 const newProgram = ref(false);
 const fa = useFastActions();
+// the running fast's time so far counts up while the sheet is open
+const fastNow = useFastClock(() => !!fa.running.value);
 const fmt = useFmt();
 const fastHint = computed(() => fa.last.value ? `${fastPlanName(fa.last.value.plan, fa.last.value.targetH)}, the window you used last` : "Time a fast against a window such as 16:8");
 const fastTap = async () => { emit("close"); await (fa.running.value ? fa.end() : fa.startLast()); };
@@ -89,7 +91,7 @@ async function empty() {
       <button class="optb" @click="emit('close'); bodySheet = true"><span class="oi"><Icon name="scale" /></span><div class="grow"><div class="t">Body weight</div><div class="s">Kept on the Body page with its trend</div></div></button>
       <button v-if="s.features.measurements" class="optb" @click="emit('close'); bodySheet = 'tape'"><span class="oi"><Icon name="target" /></span><div class="grow"><div class="t">Measurements</div><div class="s">Waist, chest, arms… and body fat, all at once</div></div></button>
       <button v-if="s.features.steps || s.features.dailyLog" class="optb" @click="emit('close'); dailySheet = true"><span class="oi"><Icon :name="s.features.steps ? 'steps' : 'moon'" /></span><div class="grow"><div class="t">{{ s.features.dailyLog ? "Daily log" : "Steps" }}</div><div class="s">{{ s.features.dailyLog ? (s.features.steps ? "Steps, sleep, water, mood" : "Sleep, water, mood") : "Today's steps" }}</div></div></button>
-      <button v-if="s.features.fasting" class="optb" :disabled="fa.busy.value" @click="fastTap"><span class="oi"><Icon name="clock" /></span><div class="grow"><template v-if="fa.running.value"><div class="t">End fast</div><div class="s">{{ fmt.dur(fastSeconds(fa.running.value), true) }} of {{ fa.running.value.targetH }} h so far</div></template><template v-else><div class="t">Start fasting</div><div class="s">{{ fastHint }}</div></template></div></button>
+      <button v-if="s.features.fasting" class="optb" :disabled="fa.busy.value" @click="fastTap"><span class="oi"><Icon name="clock" /></span><div class="grow"><template v-if="fa.running.value"><div class="t">End fast</div><div class="s">{{ fmt.dur(fastSeconds(fa.running.value, fastNow), true) }} of {{ fa.running.value.targetH }} h so far</div></template><template v-else><div class="t">Start fasting</div><div class="s">{{ fastHint }}</div></template></div></button>
     </div>
 
     <h2 class="spt">Create</h2>

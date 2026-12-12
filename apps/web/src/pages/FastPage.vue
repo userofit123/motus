@@ -5,14 +5,14 @@
 // inside it with that morning's resting heart rate and HRV. Read from what the band already saved; nothing is stored
 // for it. A running fast's page counts on live and reads the band up to now. Edit times, change window and delete in ⋮.
 // A fast is nutrition, not training: nothing here counts toward workouts, activities or their scores.
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useQuery } from "@tanstack/vue-query";
 import { FAST_PLANS, FAST_PLAN_OPTS, CUSTOM_FAST, FAST_MIN_H, FAST_MAX_H, fastPlanName, fastSeconds, fastReached, type Fast } from "@motus/shared";
 import { useFasts, useSettings, useMe, loaded, useChange } from "../api/queries";
 import { api } from "../api/client";
 import { goBack } from "../core/leave";
-import { FAST_TOPICS } from "../core/fasting";
+import { FAST_TOPICS, useFastClock } from "../core/fasting";
 import { confirm } from "../core/ask";
 import { toast } from "../core/toast";
 import { useFmt } from "../core/format";
@@ -49,10 +49,7 @@ const next = computed(() => {
 });
 
 // a running fast's clock ticks once a second; the latest one's eating window counts on too
-const now = ref(Date.now());
-let tick: ReturnType<typeof setInterval> | undefined;
-watch(() => !!f.value && (!f.value.endedAt || !next.value), (live) => { clearInterval(tick); if (live) tick = setInterval(() => (now.value = Date.now()), 1000); }, { immediate: true });
-onBeforeUnmount(() => clearInterval(tick));
+const now = useFastClock(() => !!f.value && (!f.value.endedAt || !next.value));
 
 // the band's heart rate and nights over the fast; a running one is read again every 5 minutes, and whenever band data comes in (health)
 type FastHealth = { until: string; hr: [number, number][]; nights: { date: string; sleep: { startAt: string; endAt: string; asleepMin: number } | null; restingHr: number | null; hrv: number | null }[] };

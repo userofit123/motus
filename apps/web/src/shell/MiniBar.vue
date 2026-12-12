@@ -3,7 +3,7 @@
 // They may run at the same time (a walk to the gym, then the workout with intervals), so each gets its own bar with its
 // own clock, and tapping one opens it. Each bar hides on its own page. `strip`: only the recording and the timer, as slim
 // lines on the workout page, whose own bar at the bottom leaves no room for these.
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useActive, useActivityTypes } from "../api/queries";
 import { rest, restLeft, restActive, elapsed } from "../workout/runtime";
@@ -11,7 +11,7 @@ import { recording, recDistM, recElapsedS, recTypeName } from "../workout/record
 import { iv, ivPhases, ivNow, ivRunning, PHASE_NAME } from "../workout/intervals";
 import { useFmt } from "../core/format";
 import { clock, fastPlanName, fastSeconds } from "@motus/shared";
-import { useFastBar } from "../core/fasting";
+import { useFastBar, useFastClock } from "../core/fasting";
 import Icon from "../components/Icon.vue";
 import { useSettings } from "../api/queries";
 import { useLiveHr } from "../native/health";
@@ -26,10 +26,7 @@ const showR = computed(() => !!recording.value && route.name !== "record");
 const showI = computed(() => ivRunning.value && route.name !== "timer");
 // a fast under way (M-301): the time so far against its length, to the second like the other bars
 const { running: fast, show: showF } = useFastBar();
-const fastNow = ref(Date.now());
-let fastTick: ReturnType<typeof setInterval> | undefined;
-watch(showF, (on) => { clearInterval(fastTick); if (on) { fastNow.value = Date.now(); fastTick = setInterval(() => (fastNow.value = Date.now()), 1000); } }, { immediate: true });
-onBeforeUnmount(() => clearInterval(fastTick));
+const fastNow = useFastClock(() => showF.value);
 const fastSoFar = computed(() => (fast.value ? fastSeconds(fast.value, fastNow.value) : 0));
 const fastDone = computed(() => !!fast.value && fastSoFar.value >= fast.value.targetH * 3600);
 const fastTo = computed(() => (fast.value ? (fastDone.value ? "Length reached" : `Ends ${fmt.value.time(new Date(Date.parse(fast.value.startedAt) + fast.value.targetH * 3600_000).toISOString())}`) : ""));

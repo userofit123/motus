@@ -1,6 +1,6 @@
 // What the quick menu, More and the running-fast bar share with the Fasting page (optional feature "fasting", M-301):
 // the fast running now, starting one in the last window, and ending it (early ends ask first).
-import { computed } from "vue";
+import { computed, onScopeDispose, readonly, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { DEFAULT_FAST_PLAN, TOPICS, fastPlanName, fastSeconds, fastReached, type Fast } from "@motus/shared";
 import { useFasts, useSettings, useChange } from "../api/queries";
@@ -44,6 +44,26 @@ export function useFastActions() {
     return true;
   }
   return { on, running, last, loaded, startLast, end, busy: computed(() => startF.busy.value || endF.busy.value) };
+}
+
+// One clock for every place that shows a fast's time counting up (the Fasting page, a fast's page, the bar, Home, the
+// quick menu): a single timer ticks each second while at least one of them is on screen with `live` true, and stops when
+// the last one goes. A place reads the time afresh when it opens and when its fast starts, so it never shows a stale moment.
+const fastClock = ref(Date.now());
+let fastClockUsers = 0, fastClockTimer: ReturnType<typeof setInterval> | undefined;
+export function useFastClock(live: () => boolean) {
+  fastClock.value = Date.now();
+  let mine = false;
+  const use = (on: boolean) => {
+    if (on === mine) return;
+    mine = on; fastClockUsers += on ? 1 : -1;
+    if (on) fastClock.value = Date.now();
+    if (on && fastClockUsers === 1) fastClockTimer = setInterval(() => (fastClock.value = Date.now()), 1000);
+    if (!fastClockUsers) { clearInterval(fastClockTimer); fastClockTimer = undefined; }
+  };
+  watch(live, use, { immediate: true });
+  onScopeDispose(() => use(false));
+  return readonly(fastClock);
 }
 
 // The bar for a fast under way, on every page but its own (the Fasting page, or that fast's page). The shells count it

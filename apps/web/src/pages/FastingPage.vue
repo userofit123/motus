@@ -3,7 +3,7 @@
 // so far in the hole and End fast as the one primary button; with none running, the windows to pick from and Start fast.
 // Under it this week's fasts and hours, and every past fast with a ring full when it reached its length (as goals do).
 // A fast is nutrition, not training: it shows here and in fasting goals, never in workouts, activities or their scores.
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { FAST_PLANS, FAST_PLAN_OPTS, CUSTOM_FAST, FAST_MIN_H, FAST_MAX_H, DEFAULT_FAST_PLAN, fastPlanName, fastSeconds, fastReached, type Fast } from "@motus/shared";
 import { useFasts, useSettings, useMe, loaded, useChange } from "../api/queries";
@@ -22,7 +22,7 @@ import TimePicker from "../components/TimePicker.vue";
 import FastTimesSheet from "../components/FastTimesSheet.vue";
 import LearnButton from "../components/learn/LearnButton.vue";
 import { localYmd } from "../core/format";
-import { FAST_TOPICS, fastWhen, useFastActions } from "../core/fasting";
+import { FAST_TOPICS, fastWhen, useFastActions, useFastClock } from "../core/fasting";
 
 const router = useRouter();
 const s = useSettings(), me = useMe();
@@ -37,10 +37,7 @@ const running = computed(() => list.value.find((f) => !f.endedAt) ?? null);
 const past = computed(() => list.value.filter((f) => f.endedAt));
 
 // the clock ticks once a second while a fast runs
-const now = ref(Date.now());
-let tick: ReturnType<typeof setInterval> | undefined;
-watch(running, (r) => { clearInterval(tick); if (r) tick = setInterval(() => (now.value = Date.now()), 1000); }, { immediate: true });
-onBeforeUnmount(() => clearInterval(tick));
+const now = useFastClock(() => !!running.value);
 
 const sofar = computed(() => (running.value ? fastSeconds(running.value, now.value) : 0));
 const pct = computed(() => (running.value ? sofar.value / (running.value.targetH * 3600) : 0));
@@ -80,8 +77,7 @@ async function start() {
     if (d.getTime() > Date.now() + 60000) { startErr.value = "The start can't be in the future"; return; }
     startedAt = d.toISOString();
   }
-  try { await startF.run({ plan: plan.value, targetH: customH.value, startedAt }); } catch (e) { startErr.value = e instanceof Error ? e.message : String(e); return; }
-  now.value = Date.now();
+  try { await startF.run({ plan: plan.value, targetH: customH.value, startedAt }); } catch (e) { startErr.value = e instanceof Error ? e.message : String(e); }
 }
 // Edit times: the sheet for one fast (running: its start only)
 const timesFor = ref<Fast | null>(null);

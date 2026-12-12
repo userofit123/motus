@@ -2,7 +2,7 @@
 // Home (requirement 9): one board of blocks in your order (Edit home, from the ⋮ menu). Today leads by default; blocks are half a row on
 // a computer (a whole row on the phone) or the whole row; a half-size block left alone in its row takes the whole row. A block with nothing to say right now
 // (no reminder waiting, no goal due soon, no program running) stays away until it has; feature blocks need their feature.
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import { num, percentChange, weekStartDate, orderGoals, dismissalPatch, HOME_BLOCKS, GLANCE_RINGS, ageOf, stepsTarget, sleepRange, fastPlanName, fastSeconds, fastReached, DEFAULT_FAST_PLAN, type Goal, type HomeData, type HomeSuggestion, type HomePlan, type HomeRecord, type HomeGroup, type HomeWeek, type ScoreKey, type GlanceRing } from "@motus/shared";
 import { useCalendar, useHome, useSettings, saveSettings, useAchievements, useGoals, useHealthAvailable, useHealthDay, useReadiness, useHealthScores, useSleep, useDaily, useTypeName, loaded, type HealthAvailable, type ReadinessPart, type ReadinessBuilding } from "../api/queries";
@@ -40,7 +40,7 @@ import CalendarDay, { calendarDays } from "../components/CalendarDay.vue";
 import SuggestionRow from "../components/home/SuggestionRow.vue";
 import StageBar from "../components/stats/StageBar.vue";
 import { adviceWord, useDevice } from "../native/health";
-import { fastWhen as fastWhenAt, useFastActions } from "../core/fasting";
+import { fastWhen as fastWhenAt, useFastActions, useFastClock } from "../core/fasting";
 
 const router = useRouter();
 const home = useHome();
@@ -97,12 +97,9 @@ const listed = computed(() => s.value.home.blocks.filter((x) => available(x.id))
 const isOn = (id: string) => listed.value.some((x) => x.id === id && x.on);
 
 // ---- Fasting (M-301): the fast under way as its ring and the time so far, or Start fast in the last window. The time
-// moves on every half minute, enough for hours and minutes.
+// counts up each second, as on the bar and the Fasting page (the first minute is shown in seconds).
 const fa = useFastActions();
-const fastNow = ref(Date.now());
-let fastTick: ReturnType<typeof setInterval> | undefined;
-watch(fa.running, (r) => { clearInterval(fastTick); fastNow.value = Date.now(); if (r) fastTick = setInterval(() => (fastNow.value = Date.now()), 30000); }, { immediate: true });
-onBeforeUnmount(() => clearInterval(fastTick));
+const fastNow = useFastClock(() => !!fa.running.value);
 const fastSoFar = computed(() => (fa.running.value ? fastSeconds(fa.running.value, fastNow.value) : 0));
 const fastWindow = computed(() => { const f = fa.running.value ?? fa.last.value; return f ? fastPlanName(f.plan, f.targetH) : fastPlanName(DEFAULT_FAST_PLAN, 16); });
 // "14:05" today, "Tue 14:05" on another day (as the Fasting page)
