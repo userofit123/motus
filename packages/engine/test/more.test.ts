@@ -1,6 +1,6 @@
 // Schedules, programs, activities and CSV export.
 import { describe, it, expect, beforeAll } from "vitest";
-import { createEngine, type Engine } from "../src/index";
+import { createEngine, replica, type Engine } from "../src/index";
 import { pgliteDb } from "../src/adapters/pglite";
 import { uuidv7 } from "../src/ids";
 import { occurrences } from "../src/modules/schedule";
@@ -281,9 +281,47 @@ describe("activities", () => {
     await again.admin.query("INSERT INTO activity_types (id, user_id, slug, name) VALUES ($1, $2, 'walk', 'Walk')", [uuidv7(), a]);
     await migrate(again);
     expect((await again.admin.query("SELECT id::text AS id FROM activity_types WHERE slug = 'meditation'")).rows[0].id).toBe(rows[0].id);
-    // not logged for sync: every copy makes its own
-    expect((await db.admin.query("SELECT count(*)::int AS n FROM sync_log WHERE tbl = 'activity_types' AND pk->>'id' = $1", [rows[0].id])).rows[0].n).toBe(0);
+    // logged for sync: a device's copy gets it with its next pull
+    expect((await db.admin.query("SELECT count(*)::int AS n FROM sync_log WHERE tbl = 'activity_types' AND pk->>'id' = $1", [rows[0].id])).rows[0].n).toBe(1);
     await db.close(); await again.close();
+  });
+  it("leaves Meditation to the server on a device's copy, so a deletion there isn't undone when the phone updates later (M-302)", async () => {
+    const U = uuidv7(), walk = uuidv7();
+    // the server and a phone's copy of the same account, both from before Meditation
+    const at054 = async (copy: boolean) => {
+      const d = await pgliteDb("memory://");
+      await migrate(d, "054_exercise_force_fixes");
+      await d.admin.query("INSERT INTO users (id, username) VALUES ($1, 'u')", [U]);
+      await d.admin.query("INSERT INTO activity_types (id, user_id, slug, name) VALUES ($1, $2, 'walk', 'Walk')", [walk, U]);
+      if (copy) await d.admin.query(`INSERT INTO app_meta (key, value) VALUES ('replica', '{"cursor": 0, "device": "phone", "ready": true, "v": 2}')`);
+      return d;
+    };
+    const has = async (d: Awaited<ReturnType<typeof pgliteDb>>) =>
+      (await d.admin.query("SELECT count(*)::int AS n FROM activity_types WHERE user_id = $1 AND slug = 'meditation'", [U])).rows[0].n;
+    const server = await createEngine(await at054(false), { mode: "server", seed: false });
+    const pull = async (from: Engine, d: Awaited<ReturnType<typeof pgliteDb>>) => {
+      const p = (await from.handle({ method: "GET", path: "/sync/pull", query: { since: "0", device: uuidv7() }, userId: U })).body as any;
+      await replica.applyRemote(d, U, p.changes, p.cursor);
+    };
+    // the server updated first, the person deleted Meditation there, the phone updated later
+    expect(await has(server.db)).toBe(1);
+    await server.handle({ method: "DELETE", path: "/activity-types/meditation", userId: U });
+    expect(await has(server.db)).toBe(0);
+    const phone = await at054(true);
+    await migrate(phone);
+    expect(await has(phone)).toBe(0);
+    expect((await replica.localChanges(phone)).changes.filter((c) => c.tbl === "activity_types" && c.row?.slug === "meditation")).toEqual([]);
+    await pull(server, phone);
+    expect(await has(phone)).toBe(0);
+    // with nothing deleted, the phone gets the server's row with its pull
+    const fresh = await createEngine(await at054(false), { mode: "server", seed: false });
+    const other = await at054(true);
+    await migrate(other);
+    expect(await has(other)).toBe(0);
+    await pull(fresh, other);
+    expect((await other.admin.query("SELECT id::text AS id, name FROM activity_types WHERE user_id = $1 AND slug = 'meditation'", [U])).rows)
+      .toEqual([{ id: (await fresh.db.admin.query("SELECT id::text AS id FROM activity_types WHERE slug = 'meditation'")).rows[0].id, name: "Meditation" }]);
+    await server.db.close(); await fresh.db.close(); await phone.close(); await other.close();
   });
   it("has Meditation among a new account's types, logged without a distance", async () => {
     const types = await call("GET", "/activity-types");
