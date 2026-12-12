@@ -17,6 +17,10 @@ import ChoiceTiles from "../components/ChoiceTiles.vue";
 import NumStep from "../components/NumStep.vue";
 import DotLine from "../components/DotLine.vue";
 import Menu from "../components/Menu.vue";
+import DatePicker from "../components/DatePicker.vue";
+import TimePicker from "../components/TimePicker.vue";
+import FastTimesSheet from "../components/FastTimesSheet.vue";
+import { localYmd } from "../core/format";
 
 const router = useRouter();
 const s = useSettings(), me = useMe();
@@ -41,6 +45,11 @@ const reached = computed(() => !!running.value && fastReached(running.value, now
 const endsAt = computed(() => (running.value ? new Date(new Date(running.value.startedAt).getTime() + running.value.targetH * 3600000).toISOString() : ""));
 // "14:05" today, "Tue 14:05" on another day
 const when = (iso: string) => { const d = new Date(iso), t = new Date(); return d.toDateString() === t.toDateString() ? fmt.value.time(iso) : `${fmt.value.date(iso, { weekday: "short" })} ${fmt.value.time(iso)}`; };
+// a past fast's times: "1:19 - 18:19", or "from Fri 10:19 - 7:19" when it began on another day than it ended
+const span = (f: Fast) => {
+  const a = new Date(f.startedAt), b = new Date(f.endedAt!), t = fmt.value.time;
+  return a.toDateString() === b.toDateString() ? `${t(f.startedAt)} - ${t(f.endedAt!)}` : `from ${fmt.value.date(a, { weekday: "short" })} ${t(f.startedAt)} - ${t(f.endedAt!)}`;
+};
 const hms = (sec: number) => `${Math.floor(sec / 3600)}:${String(Math.floor((sec % 3600) / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
 
 // the window: the last one used, so the everyday fast is one tap
@@ -51,17 +60,35 @@ const PLAN_OPTS = [...FAST_PLANS.map((p) => ({ value: p.id, label: p.name, hint:
 // started a while ago (after dinner, before opening the app): the time it began
 const earlier = ref(false);
 const pad = (n: number) => String(n).padStart(2, "0");
-const localInput = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-const startAt = ref(localInput(new Date(Date.now() - 2 * 3600000)));
-const maxInput = computed(() => localInput(new Date(now.value)));
+const ago = new Date(Date.now() - 2 * 3600000);
+const startDay = ref(localYmd(ago)), startTime = ref(`${pad(ago.getHours())}:${pad(ago.getMinutes())}`);
+const today = computed(() => localYmd(new Date(now.value)));
+const startErr = ref("");
 
-const startF = useChange((b: Record<string, unknown>) => api.post("/fasts", b), ["fasts", "goals"]);
-const editF = useChange((id: string, b: Record<string, unknown>) => api.put(`/fasts/${id}`, b), ["fasts", "goals"]);
-const delF = useChange((id: string) => api.del(`/fasts/${id}`), ["fasts", "goals"]);
+const TOPICS = ["fasts", "goals", "home"];
+const startF = useChange((b: Record<string, unknown>) => api.post("/fasts", b), TOPICS);
+const editF = useChange((id: string, b: Record<string, unknown>) => api.put(`/fasts/${id}`, b), TOPICS);
+const delF = useChange((id: string) => api.del(`/fasts/${id}`), TOPICS);
 async function start() {
-  await startF.run({ plan: plan.value, targetH: customH.value, startedAt: earlier.value ? new Date(startAt.value).toISOString() : undefined });
+  startErr.value = "";
+  let startedAt: string | undefined;
+  if (earlier.value) {
+    const d = new Date(`${startDay.value}T${startTime.value}`);
+    if (Number.isNaN(d.getTime())) { startErr.value = "Pick a day and a time"; return; }
+    if (d.getTime() > Date.now() + 60000) { startErr.value = "The start can't be in the future"; return; }
+    startedAt = d.toISOString();
+  }
+  try { await startF.run({ plan: plan.value, targetH: customH.value, startedAt }); } catch (e) { startErr.value = e instanceof Error ? e.message : String(e); return; }
   now.value = Date.now();
 }
+// Edit times: the sheet for one fast (running: its start only)
+const timesFor = ref<Fast | null>(null);
+const saveTimes = async (startedAt: string, endedAt: string | null) => {
+  const id = timesFor.value!.id;
+  await editF.run(id, timesFor.value!.endedAt ? { startedAt, endedAt } : { startedAt });
+  timesFor.value = null;
+};
+const menuFor = (f: Fast) => [{ label: "Edit times", icon: "edit", run: () => (timesFor.value = f) }, { label: f.endedAt ? "Delete" : "Cancel fast", icon: "trash", danger: true, sep: true, run: () => del(f) }];
 async function end() {
   const r = running.value; if (!r) return;
   if (!reached.value && !(await confirm("End this fast early?", { text: `${fmt.value.dur(sofar.value, true)} of ${r.targetH} h so far. It is kept as it is.`, ok: "End fast" }))) return;
@@ -73,7 +100,7 @@ async function del(f: Fast) {
   await delF.run(f.id);
   toast(f.endedAt ? "Fast deleted" : "Fast cancelled");
 }
-const runMenu = computed(() => running.value ? [{ label: "Cancel fast", icon: "trash", danger: true, run: () => del(running.value!) }] : []);
+const runMenu = computed(() => (running.value ? menuFor(running.value) : []));
 
 // this week, Monday or Sunday first as the person counts weeks
 const weekStart = computed(() => { const d = new Date(now.value); d.setHours(0, 0, 0, 0); const fd = s.value.firstDay; d.setDate(d.getDate() - ((d.getDay() - fd + 7) % 7)); return d.getTime(); });
@@ -101,10 +128,11 @@ await loaded(fasts);
     </div>
 
     <div v-else class="card">
-      <div class="fld"><label>Window</label><ChoiceTiles v-model="plan" :options="PLAN_OPTS" label="Window" min="140px" /></div>
+      <div class="fld"><label>Window</label><ChoiceTiles v-model="plan" :options="PLAN_OPTS" label="Window" min="max(150px, calc(25% - 8px))" /></div>
       <div v-if="plan === CUSTOM_FAST" class="fld"><label>Hours without food</label><NumStep :value="customH" :min="FAST_MIN_H" :max="FAST_MAX_H" unit="h" label="Hours without food" @set="(v) => (customH = v)" /></div>
       <div class="fld"><label>Started</label><div class="seg"><button :class="{ on: !earlier }" @click="earlier = false">Now</button><button :class="{ on: earlier }" @click="earlier = true">Earlier</button></div>
-        <input v-if="earlier" v-model="startAt" class="fa-at" type="datetime-local" :max="maxInput" aria-label="When the fast started" /></div>
+        <div v-if="earlier" class="frow fa-at"><DatePicker v-model="startDay" title="Day" :max="today" /><TimePicker v-model="startTime" title="Start" /></div></div>
+      <p v-if="startErr" class="err" role="alert">{{ startErr }}</p>
       <button class="btn lg block" :disabled="startF.busy.value" @click="start">Start fast</button>
     </div>
 
@@ -119,13 +147,14 @@ await loaded(fasts);
       <div class="card flush"><div class="list">
         <div v-for="f in shown" :key="f.id" class="li">
           <Ring :pct="fastSeconds(f) / (f.targetH * 3600)" :size="34" :stroke="4" :done="fastReached(f)" />
-          <div class="grow fa-l"><div class="t">{{ fastPlanName(f.plan, f.targetH) }} fast</div><DotLine class="s" :parts="[fmt.date(f.endedAt, { weekday: 'short', day: 'numeric', month: 'short' }), `${when(f.startedAt)} - ${when(f.endedAt!)}`]" /></div>
+          <div class="grow fa-l"><div class="t">{{ fastPlanName(f.plan, f.targetH) }} fast</div><DotLine class="s" :parts="[fmt.date(f.endedAt, { weekday: 'short', day: 'numeric', month: 'short' }), span(f)]" /></div>
           <b class="num fa-nw">{{ fmt.dur(fastSeconds(f), true) }}</b>
-          <button class="ib sm plain" aria-label="Delete" @click="del(f)"><Icon name="trash" :size="16" /></button>
+          <Menu :items="menuFor(f)" label="Fast options" />
         </div></div>
         <div v-if="past.length > 20 && !more" class="center spt"><button class="qb" @click="more = true">Show all {{ past.length }}</button></div></div>
     </template>
     <div v-else-if="!running" class="card empty spt"><Icon name="clock" :size="34" /><b>No fasts yet</b>Pick a window and start your first fast. Each one you finish shows here with how long it lasted.</div>
+      <FastTimesSheet v-if="timesFor" :start="timesFor.startedAt" :end="timesFor.endedAt" :save="saveTimes" @close="timesFor = null" />
   </div>
 </template>
 

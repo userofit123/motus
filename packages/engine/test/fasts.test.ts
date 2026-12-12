@@ -20,11 +20,11 @@ beforeAll(async () => {
 
 describe("fasts", () => {
   it("starts one fast at a time, takes a preset's hours and ends it", async () => {
-    const f = await call("POST", "/fasts", { plan: "16:8", targetH: 99, startedAt: hoursAgo(17) });
+    const f = await call("POST", "/fasts", { plan: "16:8", targetH: 99, startedAt: hoursAgo(40) });
     expect(f.targetH).toBe(16);
     expect(f.endedAt).toBeNull();
     expect((await send("POST", "/fasts", { plan: "omad" })).status).toBe(400);
-    const done = await call("PUT", `/fasts/${f.id}`, { endedAt: new Date().toISOString() });
+    const done = await call("PUT", `/fasts/${f.id}`, { endedAt: hoursAgo(23) });
     expect(done.endedAt).not.toBeNull();
     expect((await call("GET", "/fasts"))[0].id).toBe(f.id);
   });
@@ -35,6 +35,18 @@ describe("fasts", () => {
     expect(f.targetH).toBe(15);
     expect((await send("PUT", `/fasts/${f.id}`, { endedAt: hoursAgo(11) })).status).toBe(400);
     await call("PUT", `/fasts/${f.id}`, { endedAt: new Date().toISOString() });
+  });
+  it("refuses a fast that overlaps another, when starting or when editing times", async () => {
+    // finished so far: 40 h to 23 h ago, and 10 h ago to now
+    const [second, first] = await call("GET", "/fasts");
+    const starts = await send("POST", "/fasts", { plan: "16:8", startedAt: hoursAgo(5) });
+    expect(starts.status).toBe(400);
+    expect(JSON.stringify(starts.body)).toContain("overlaps another fast");
+    expect((await send("PUT", `/fasts/${first.id}`, { endedAt: hoursAgo(9) })).status).toBe(400);
+    expect((await send("PUT", `/fasts/${second.id}`, { startedAt: hoursAgo(30) })).status).toBe(400);
+    // touching or clear of the others is fine
+    expect((await send("PUT", `/fasts/${first.id}`, { endedAt: hoursAgo(12) })).status).toBe(200);
+    await call("PUT", `/fasts/${first.id}`, { endedAt: hoursAgo(23) });
   });
   it("counts finished fasts in fasting goals, and never as training", async () => {
     const g = await call("POST", "/goals", { metric: "fasts", target: 3, period: "week" });

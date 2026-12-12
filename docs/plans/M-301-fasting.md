@@ -8,7 +8,7 @@ start and stop); "Start fasting" in the quick (+) menu.
 Rules that hold for every slice: optional feature "fasting" (Settings > Features, Body & activity), off until switched
 on and absent everywhere while off (PLAN.md §10.0). A fast is nutrition, never training: it never counts as a workout,
 an activity, active minutes, training load or an activity/health score. Every write calls `ctx.changed("fast")`
-(topics `fasts`, `goals`; later slices add `home`, `calendar`, `stats` as they show fasts there).
+(topics `fasts`, `goals`, `home`; later slices add `calendar`, `stats` as they show fasts there).
 
 Interpretation of "4x4": no common fasting window is called 4:4 (4 h without food is an ordinary gap between meals).
 Taken as 20:4 (fast 20 h, eat within 4 h, the "Warrior" window); asked in the note to the owner.
@@ -19,11 +19,11 @@ Taken as 20:4 (fast 20 h, eat within 4 h, the "Warrior" window); asked in the no
 - Presets in `packages/shared/src/fasting.ts`: 12:12, 14:10, 16:8, 18:6, 20:4 (Warrior), OMAD (23 h), 36 h, Custom
   (1-72 h). Longer fasts are left out on purpose: beyond 72 h needs medical supervision.
 - Engine `modules/fasts.ts`: GET /fasts, POST /fasts (start; one at a time; may start earlier, never in the future),
-  PUT /fasts/:id (end, fix times, change window), DELETE /fasts/:id.
+  PUT /fasts/:id (end, fix times, change window); fasts never overlap (400 "This overlaps another fast"), DELETE /fasts/:id.
 - Goals: new goal kind "Fasting" (scope `fasting`, shown only with the feature on): "Fasts that reach their length"
   and "Hours fasted", per day/week/month, counted by the day a fast ended. Goal detail lists the fasts.
 - Page `/fasting`: running fast as a big ring with the time so far, start and end times, one primary button (End
-  fast; early end asks first), Cancel in the ⋮ menu. Idle: window tiles, custom hours, Started Now/Earlier, Start
+  fast; early end asks first), Cancel and Edit times (start and end day + time, 36 h fasts allowed) in the ⋮ menu; past rows have the same menu. Idle: window tiles, custom hours, Started Now/Earlier, Start
   fast. Stat tiles (this week, hours this week, longest) and the past fasts with a ring each (full + check = reached).
   Reached from More > Pages on the phone and the account menu on the computer (like Body) until slices 6-7 add more.
 
