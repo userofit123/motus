@@ -13,7 +13,7 @@
 // A fast is nutrition, not training: it shows here and in fasting goals, never in workouts, activities or their scores.
 import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import { FEEL_WORDS, nextFastWindow, fastPlanName, fastSeconds, fastReached, fastStatus, fastWeek, fastStreak, fastTrends, scheduledStarts, fromKg, type Fast } from "@motus/shared";
+import { nextFastWindow, fastPlanName, fastSeconds, fastReached, fastStatus, fastWeek, fastStreak, fastTrends, scheduledStarts, fromKg, type Fast } from "@motus/shared";
 import { useFasts, useSettings, useMe, useBody, useGoals, loaded, useChange } from "../api/queries";
 import { api } from "../api/client";
 import { confirm } from "../core/ask";
@@ -33,7 +33,7 @@ import BarChart from "../components/BarChart.vue";
 import LineChart from "../components/LineChart.vue";
 import LearnButton from "../components/learn/LearnButton.vue";
 import { localYmd } from "../core/format";
-import { FAST_TOPICS, fastWhen, fastDaysText, useFastActions, useFastClock, setSkip, skipIfAuto } from "../core/fasting";
+import { FAST_TOPICS, feelRated, fastWhen, fastDaysText, useFastActions, useFastClock, setSkip, skipIfAuto } from "../core/fasting";
 
 const router = useRouter();
 const s = useSettings(), me = useMe();
@@ -151,8 +151,6 @@ const week = computed(() => fastWeek(past.value, now.value, sched.value));
 const streak = computed(() => fastStreak(list.value, now.value, sched.value));
 // the last 4 weeks
 const trends = computed(() => fastTrends(list.value, now.value));
-// "3 fasts · Low to High"
-const rated = (n: number, lo: number | null, hi: number | null) => `${n} fast${n === 1 ? "" : "s"}${n > 1 && lo !== hi ? ` · ${FEEL_WORDS[lo! - 1]} to ${FEEL_WORDS[hi! - 1]}` : ""}`;
 const trendBars = computed(() => trends.value.perDay.map((d) => ({ label: String(d.date.getDate()), value: Math.round(d.h * 10) / 10, tip: `${fmt.value.date(d.date, { weekday: "short", day: "numeric", month: "short" })} · ${fmt.value.num(d.h, 1)} h` })));
 // body weight since the oldest fast the list holds (the newest 100; the heading names its day), the entry before it as
 // where it started, shown once there are two
@@ -242,8 +240,8 @@ await loaded(fasts);
       <div class="grid g4 n4 spt">
         <div class="card stat"><div class="lbl"><span class="bi"><Icon name="clock" :size="15" /></span>Average fast</div><div class="val">{{ fmt.num(trends.avgH ?? 0, 1) }}<small>h</small></div><div class="sub">{{ trends.count }} fast{{ trends.count === 1 ? "" : "s" }}</div></div>
         <div class="card stat"><div class="lbl"><span class="bi"><Icon name="check" :size="15" /></span>Reached</div><div class="val">{{ Math.round((trends.reached / trends.count) * 100) }}<small>%</small></div><div class="sub">{{ trends.reached }} of {{ trends.count }} reached their length</div></div>
-        <div class="card stat"><div class="lbl"><span class="bi"><Icon name="gauge" :size="15" /></span>Hunger</div><FeelScale :value="trends.hunger" :lo="trends.hungerLo" :hi="trends.hungerHi" /><div class="sub">{{ trends.hunger == null ? "Rate it when you end a fast" : rated(trends.hungerN, trends.hungerLo, trends.hungerHi) }}</div></div>
-        <div class="card stat"><div class="lbl"><span class="bi"><Icon name="bolt" :size="15" /></span>Energy</div><FeelScale :value="trends.energy" :lo="trends.energyLo" :hi="trends.energyHi" /><div class="sub">{{ trends.energy == null ? "Rate it when you end a fast" : rated(trends.energyN, trends.energyLo, trends.energyHi) }}</div></div>
+        <div class="card stat"><div class="lbl"><span class="bi"><Icon name="gauge" :size="15" /></span>Hunger</div><FeelScale :value="trends.hunger" :lo="trends.hungerLo" :hi="trends.hungerHi" /><div class="sub">{{ trends.hunger == null ? "Rate it when you end a fast" : feelRated(trends.hungerN, trends.hungerLo, trends.hungerHi) }}</div></div>
+        <div class="card stat"><div class="lbl"><span class="bi"><Icon name="bolt" :size="15" /></span>Energy</div><FeelScale :value="trends.energy" :lo="trends.energyLo" :hi="trends.energyHi" /><div class="sub">{{ trends.energy == null ? "Rate it when you end a fast" : feelRated(trends.energyN, trends.energyLo, trends.energyHi) }}</div></div>
       </div>
     </template>
 

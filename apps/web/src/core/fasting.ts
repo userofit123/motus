@@ -2,7 +2,7 @@
 // the fast running now, starting one in the last window, and ending it (early ends ask first).
 import { computed, onScopeDispose, readonly, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import { FAST_AUTO_LOGGED, TOPICS, fastPlanName, fastSeconds, fastReached, fastAutoStep, fastStatus, nextFastWindow, ymd, type Fast, type FastSchedule } from "@motus/shared";
+import { FAST_AUTO_LOGGED, FEEL_WORDS, TOPICS, fastPlanName, fastSeconds, fastReached, fastAutoStep, fastStatus, nextFastWindow, ymd, type Fast, type FastSchedule } from "@motus/shared";
 import { useFasts, useSettings, useChange, saveSettings } from "../api/queries";
 import { api } from "../api/client";
 import { invalidate } from "../api/live";
@@ -13,6 +13,8 @@ import { toast, toastError } from "./toast";
 import { useFmt } from "./format";
 
 export const FAST_TOPICS = [...TOPICS.fast];
+/** Under an average hunger or energy (FeelScale): how many fasts were rated, and the lowest to the highest rating. */
+export const feelRated = (n: number, lo: number | null, hi: number | null) => `${n} fast${n === 1 ? "" : "s"}${n > 1 && lo !== hi ? ` · ${FEEL_WORDS[lo! - 1]} to ${FEEL_WORDS[hi! - 1]}` : ""}`;
 
 // The fast under way, read only while the feature is on; `last`: the newest fast, whose window the next one repeats.
 export function useRunningFast() {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FAST_SCHEDULE_DEFAULT, cleanFastSchedule, scheduledStarts, fastStatus, fastAutoStep, fastWeek, fastStreak, fastTrends, type FastSchedule } from "./fastSchedule";
+import { FAST_SCHEDULE_DEFAULT, cleanFastSchedule, scheduledStarts, fastStatus, fastAutoStep, fastWeek, fastStreak, fastTrends, fastPeriod, type FastSchedule } from "./fastSchedule";
 import { cleanFastWindow, nextFastWindow, type Fast } from "./fasting";
 
 // times on the device's own clock: 12 Dec 2026 is a Saturday
@@ -110,5 +110,33 @@ describe("the window a new fast starts in", () => {
     expect(nextFastWindow(off, chosen, last)).toEqual({ plan: "14:10", targetH: 14, from: "chosen" });
     expect(nextFastWindow(off, null, last)).toEqual({ plan: "custom", targetH: 15, from: "last" });
     expect(nextFastWindow(off, null)).toEqual({ plan: "16:8", targetH: 16, from: "default" });
+  });
+});
+
+describe("fasting over a stats period", () => {
+  const fs = [
+    fast("a", at(1, 20), at(2, 12), 16, { hunger: 2, energy: 4 }), // 16 h, reached
+    fast("b", at(2, 20), at(3, 12), 16, { hunger: 4 }), // reached
+    fast("c", at(3, 20), at(4, 8), 16), // 12 h, ended early
+    fast("d", at(5, 20), at(6, 14), 18), // 18 h, reached
+    fast("e", at(10, 20), at(11, 12)), // after the period
+  ];
+  it("counts the fasts that ended in it: hours, longest, reached, how they felt", () => {
+    const p = fastPeriod(fs, at(1, 0), at(7, 0), at(12, 9));
+    expect(p).toMatchObject({ count: 4, reached: 3, totalH: 62, avgH: 15.5, hunger: 3, hungerN: 2, hungerLo: 2, hungerHi: 4, energy: 4, energyN: 1 });
+    expect(p.longest).toEqual({ id: "d", h: 18, endedAt: iso(at(6, 14)) });
+    expect(p.each.map((x) => x.id)).toEqual(["a", "b", "c", "d"]);
+  });
+  it("finds the most days in a row you reached your fast, without and with a schedule", () => {
+    // without a schedule a fast counts on the day it ended: the 2nd and 3rd in a row, then the 4th ended early
+    expect(fastPeriod(fs, at(1, 0), at(7, 0), at(12, 9)).bestRun).toBe(2);
+    // with a schedule a fast counts on the day it started: Tuesday 1st, Wednesday 2nd and Saturday 5th are on it, so
+    // the early end on Thursday 3rd, off the schedule, doesn't break the run
+    const s = { ...S, days: [2, 3, 6] };
+    expect(fastPeriod(fs, at(1, 0), at(7, 0), at(12, 9), s).bestRun).toBe(3);
+  });
+  it("is empty with no fasts, and all time starts at the first fast", () => {
+    expect(fastPeriod([], null, null, at(12, 9))).toMatchObject({ count: 0, totalH: 0, avgH: null, longest: null, bestRun: 0, each: [] });
+    expect(fastPeriod(fs, null, null, at(12, 9))).toMatchObject({ count: 5, bestRun: 2 });
   });
 });

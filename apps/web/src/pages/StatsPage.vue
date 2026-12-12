@@ -4,8 +4,8 @@
 // /stats?tab=body, the old Body tab, is sent there (router.ts).
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { GROUPS, muscleName, weekStartOf, weekStartDate, daysIntoWeek, weekdayOrder, statsPeriod, STATS_PERIODS, ymd, type StatsPeriod, WEEKLY_SET_RANGE, num, percentChange, isTraining } from "@motus/shared";
-import { useStats, useHealthScores, useReadiness, useSettings, useAchievements, useGoals, useHealthAvailable, useTypeName, useActivityFigures, loaded } from "../api/queries";
+import { GROUPS, muscleName, weekStartOf, weekStartDate, daysIntoWeek, weekdayOrder, statsPeriod, STATS_PERIODS, ymd, type StatsPeriod, WEEKLY_SET_RANGE, num, percentChange, isTraining, fastPeriod, fastPlanName } from "@motus/shared";
+import { useStats, useHealthScores, useReadiness, useSettings, useAchievements, useGoals, useHealthAvailable, useTypeName, useActivityFigures, useFastsIn, loaded } from "../api/queries";
 import { useFmt, unitOf, localYmd, activityIcon } from "../core/format";
 import { startOpen } from "../core/ui";
 import { fromWhere, useDevice } from "../native/health";
@@ -23,6 +23,8 @@ import Reports from "../components/Reports.vue";
 import FilterPanel from "../components/FilterPanel.vue";
 import FilterRow from "../components/FilterRow.vue";
 import LearnButton from "../components/learn/LearnButton.vue";
+import FeelScale from "../components/FeelScale.vue";
+import { feelRated } from "../core/fasting";
 import SleepTab, { type SleepView } from "../components/stats/SleepTab.vue";
 import HeartTab, { type HeartView } from "../components/stats/HeartTab.vue";
 import StepsTab, { type StepsView } from "../components/stats/StepsTab.vue";
@@ -68,6 +70,7 @@ const p = computed<any>(() => prev.data.value);
 // Steps, Sleep and Heart only once a band (or a script) has handed over that kind of data: never an empty tab for something
 // this person doesn't track
 const avail = useHealthAvailable();
+const fastOn = computed(() => !!s.value.features.fasting);
 // Scores once one of the health scores (a feature) has its data, or once Readiness has a score: Readiness is no feature
 // (it comes with a band's sleep and heart data) and this tab is the one place it is shown in full, so Home's Readiness
 // opens it there with the Health scores feature off too (the tab then holds Readiness alone)
@@ -79,7 +82,7 @@ const readyQ = useReadiness(readyOn);
 const hasScores = computed(() => (!!s.value.features.scores && !!scoresQ.data.value && !!(scoresQ.data.value.sleep || scoresQ.data.value.activity || scoresQ.data.value.strength || scoresQ.data.value.minor))
   || (readyOn.value && readyQ.data.value?.score != null));
 const TABS = computed(() => [["overview", "Overview"], ["routines", "Routines"], ["exercises", "Exercises"], ["muscles", "Muscles"], ["activities", "Activities"],
-  ...(avail.data.value?.steps ? [["steps", "Steps"]] : []), ...(avail.data.value?.sleep ? [["sleep", "Sleep"]] : []), ...(avail.data.value?.heart ? [["heart", "Heart"]] : []), ...(hasScores.value ? [["scores", "Scores"]] : []), ...(s.value.features.reports ? [["reports", "Reports"]] : []), ...(s.value.features.achievements ? [["achievements", "Achievements"]] : [])]);
+  ...(fastOn.value ? [["fasting", "Fasting"]] : []), ...(avail.data.value?.steps ? [["steps", "Steps"]] : []), ...(avail.data.value?.sleep ? [["sleep", "Sleep"]] : []), ...(avail.data.value?.heart ? [["heart", "Heart"]] : []), ...(hasScores.value ? [["scores", "Scores"]] : []), ...(s.value.features.reports ? [["reports", "Reports"]] : []), ...(s.value.features.achievements ? [["achievements", "Achievements"]] : [])]);
 
 // an activity's distance only where its type tracks it, as its page shows it
 const figures = useActivityFigures(), distOf = (a: any) => figures.dist(a) ?? 0;
@@ -185,8 +188,17 @@ const bandKcal = computed(() => dayPts("active_kcal", (v) => Math.round(v)));
 // the same for the day totals' charts (only ever from Health Connect)
 const totalsFrom = (kind: string) => fromWhere((d.value?.daily ?? []).filter((x: any) => x.kind === kind && inPeriod(x)).every((x: any) => x.worn !== false), dev.value);
 const avgOf = (pts: { y: number }[]) => pts.reduce((t, p) => t + p.y, 0) / Math.max(1, pts.length);
+// fasting (optional feature, M-301): the fasts that ended in the period, as the Fasting page counts them (fastPeriod);
+// a fast is nutrition, so it has its own tab and is never in the training numbers above
+const fastQ = useFastsIn(range, fastOn), fastPrevQ = useFastsIn(prevRange, fastOn);
+const FP = computed(() => { const p = per.value; return fastPeriod(fastQ.data.value ?? [], p.from?.getTime() ?? null, p.to?.getTime() ?? null, Date.now(), s.value.fastSchedule); });
+const FPP = computed(() => { const p = per.value; return p.prevFrom ? fastPeriod(fastPrevQ.data.value ?? [], p.prevFrom.getTime(), p.prevTo!.getTime(), Date.now()) : null; });
+const fastChange = (k: "count" | "totalH") => { const pc = percentChange(FP.value[k], FPP.value?.[k]); return pc && `${pc} vs previous`; };
+// each week's fasts and hours, by the week a fast ended in, on the same weeks as Overview's charts
+const fastWeeks = computed(() => weeks.value.map((w) => { const fs = FP.value.each.filter((f) => weekStartOf(new Date(f.endedAt), s.value.firstDay) === w.week);
+  return { week: w.week, n: fs.length, h: fs.reduce((t, f) => t + f.h, 0) }; }));
 // show the page once its data is in, all at once
-await loaded(st, prev, ach, avail);
+await loaded(st, prev, ach, avail, fastQ, fastPrevQ);
 // a tab that isn't there (Sleep in a link, after its data was deleted) falls back to Overview
 // (Scores waits for its scores and Readiness, which load after the page)
 watch([() => avail.data.value, () => scoresQ.data.value, () => readyQ.data.value, () => scoresQ.isFetching.value, () => readyQ.isFetching.value], () => { if (!TABS.value.some(([k]) => k === tab.value) && !(tab.value === "scores" && (scoresQ.isFetching.value || readyQ.isFetching.value))) tab.value = "overview"; }, { immediate: true });
@@ -284,6 +296,27 @@ watch([() => avail.data.value, () => scoresQ.data.value, () => readyQ.data.value
         <div v-if="bandDist.length" class="card"><div class="lbl hgap">Distance per day ({{ fmt.du }}) · {{ totalsFrom("distance_m") }}</div><LineChart :points="bandDist" :height="bandDist.length && bandKcal.length ? 140 : 160" :fmt="(v) => fmt.num(v, 1)" /><div class="tiny" style="margin-top:6px">Average {{ fmt.num(avgOf(bandDist), 1) }} {{ fmt.du }} a day · {{ fmt.num(bandDist.reduce((t, p) => t + p.y, 0), 1) }} {{ fmt.du }} in total</div></div>
         <div v-if="bandKcal.length" class="card"><div class="lbl hgap">Active calories per day (kcal) · {{ totalsFrom("active_kcal") }}</div><LineChart :points="bandKcal" :height="bandDist.length && bandKcal.length ? 140 : 160" :fmt="(v) => fmt.num(v, 0)" /><div class="tiny" style="margin-top:6px">Average {{ fmt.num(avgOf(bandKcal), 0) }} kcal a day</div></div>
       </div>
+    </template>
+
+    <template v-else-if="tab === 'fasting'">
+      <div v-if="!FP.count" class="card empty"><Icon name="clock" :size="34" /><b>Nothing to show yet</b>{{ rk !== "all" ? "No fasts ended in this period. Pick a longer one, or" : "Your fasting numbers show here once you" }} finish a fast.<br /><button class="btn tonal" @click="router.push('/fasting')">Go to Fasting</button></div>
+      <template v-else>
+        <div class="grid g4">
+          <div class="card hero stat"><div class="lbl"><span class="bi"><Icon name="clock" :size="15" /></span>Fasts</div><div class="val">{{ FP.count }}</div><div class="sub">{{ fastChange("count") || `${FP.count - FP.reached} ended early` }}</div><Sparkline :values="fastWeeks.map((w) => w.n)" color="var(--onc)" /></div>
+          <div class="card stat"><div class="lbl"><span class="bi"><Icon name="timer" :size="15" /></span>Hours fasted</div><div class="val">{{ fmt.num(FP.totalH, 0) }}<small>h</small></div><div class="sub">{{ fastChange("totalH") || `${fmt.num(FP.avgH ?? 0, 1)} h a fast on average` }}</div><Sparkline :values="fastWeeks.map((w) => w.h)" /></div>
+          <div class="card stat"><div class="lbl"><span class="bi"><Icon name="arrowUp" :size="15" /></span>Longest fast</div><div class="val">{{ fmt.num(FP.longest!.h, 1) }}<small>h</small></div><div class="sub nw">{{ fmt.date(FP.longest!.endedAt, { day: "numeric", month: "short", year: "numeric" }) }}</div></div>
+          <div class="card stat"><div class="lbl"><span class="bi"><Icon name="check" :size="15" /></span>Reached</div><div class="val">{{ Math.round((FP.reached / FP.count) * 100) }}<small>%</small></div><div class="sub">{{ FP.reached }} of {{ FP.count }} reached their length</div></div>
+        </div>
+        <div class="grid g3 spt">
+          <div class="card stat"><div class="lbl"><span class="bi"><Icon name="calendar" :size="15" /></span>Best run</div><div class="val">{{ FP.bestRun }}<small>{{ s.fastSchedule.on ? (FP.bestRun === 1 ? "fast" : "fasts") : FP.bestRun === 1 ? "day" : "days" }}</small></div><div class="sub">{{ s.fastSchedule.on ? "Scheduled fasts in a row you reached" : "Days in a row you reached your fast" }}</div></div>
+          <div class="card stat"><div class="lbl"><span class="bi"><Icon name="gauge" :size="15" /></span>Hunger</div><FeelScale :value="FP.hunger" :lo="FP.hungerLo" :hi="FP.hungerHi" /><div class="sub">{{ FP.hunger == null ? "Rate it when you end a fast" : feelRated(FP.hungerN, FP.hungerLo, FP.hungerHi) }}</div></div>
+          <div class="card stat"><div class="lbl"><span class="bi"><Icon name="bolt" :size="15" /></span>Energy</div><FeelScale :value="FP.energy" :lo="FP.energyLo" :hi="FP.energyHi" /><div class="sub">{{ FP.energy == null ? "Rate it when you end a fast" : feelRated(FP.energyN, FP.energyLo, FP.energyHi) }}</div></div>
+        </div>
+        <div class="grid g2 spt">
+          <div class="card"><div class="lbl hgap">Hours fasted per week</div><BarChart :bars="fastWeeks.slice(-16).map((w) => ({ label: wlabel(w.week).split(' ')[0]!, full: wlabel(w.week), group: monthOf(w.week), value: Math.round(w.h * 10) / 10 }))" :height="170" :fmt="(v) => `${fmt.num(v, 0)} h`" /></div>
+          <div class="card"><div class="lbl hgap">Hours per fast</div><LineChart :points="FP.each.map((f) => ({ x: new Date(f.endedAt).getTime(), y: Math.round(f.h * 10) / 10, id: f.id, label: `${fastPlanName(f.plan, f.targetH)} fast` }))" :height="170" :fmt="(v) => `${fmt.num(v, 0)} h`" @pick="(id) => router.push(`/fasting/${id}`)" /></div>
+        </div>
+      </template>
     </template>
 
     <StepsTab v-else-if="tab === 'steps'" v-model:view="stepsView" :day="stepsDay" @update:day="setDay" />

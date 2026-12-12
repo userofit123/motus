@@ -120,13 +120,19 @@ export function fastWeek(fasts: Fast[], now: number, s?: FastSchedule, n = 7): {
  *  schedule or skipped is stepped over, neither counted nor breaking the run, and so is a day whose fast is still
  *  under way (its scheduled window not over yet, or a fast started on it still running: yesterday's 20:00 fast at
  *  10:00 today). */
-export function fastStreak(fasts: Fast[], now: number, s?: FastSchedule): number {
+// what the days in a row go by (fastStreak, fastPeriod's best run): the days with a fast that reached its length, the
+// days that count (with a schedule only its days, less the skipped ones), and the days whose fast is still under way
+function runDays(fasts: Fast[], now: number, s?: FastSchedule) {
   const sched = onSchedule(s);
   const reached = new Set(fasts.filter((f) => f.endedAt && fastReached(f)).map((f) => fastDay(f, sched)));
   const running = new Set(fasts.filter((f) => !f.endedAt).map((f) => ymd(new Date(f.startedAt))));
   const [hh = 0, mm = 0] = (sched?.start ?? "0:0").split(":").map(Number);
   const due = (d: Date) => !sched || (sched.days.includes(d.getDay()) && !sched.skip.includes(ymd(d)));
-  const open = (d: Date) => { const at = new Date(d); at.setHours(hh, mm, 0, 0); return at.getTime() + sched!.targetH * HOUR > now || running.has(ymd(d)); };
+  const open = (d: Date) => { if (!sched) return false; const at = new Date(d); at.setHours(hh, mm, 0, 0); return at.getTime() + sched.targetH * HOUR > now || running.has(ymd(d)); };
+  return { reached, due, open };
+}
+export function fastStreak(fasts: Fast[], now: number, s?: FastSchedule): number {
+  const { reached, due, open } = runDays(fasts, now, s);
   // no run reaches past the oldest fast
   const oldest = fasts.reduce((m, f) => Math.min(m, Date.parse(f.startedAt)), now);
   const d = midnight(now);
@@ -135,7 +141,7 @@ export function fastStreak(fasts: Fast[], now: number, s?: FastSchedule): number
   for (; d.getTime() >= midnight(oldest).getTime(); d.setDate(d.getDate() - 1)) {
     if (!due(d)) continue;
     if (!reached.has(ymd(d))) {
-      if (sched && open(d)) continue;
+      if (open(d)) continue;
       break;
     }
     n++;
@@ -156,15 +162,46 @@ export function fastTrends(fasts: Fast[], now: number, days = 28) {
     const h = fastDaySpans(fasts, a.getTime(), b.getTime(), now).reduce((t, x) => t + (x.b - x.a), 0) / HOUR;
     perDay.push({ day: ymd(a), date: a, h });
   }
-  const ended = fasts.filter((f) => f.endedAt && Date.parse(f.endedAt) >= first.getTime());
+  return { perDay, ...fastSummary(fasts.filter((f) => f.endedAt && Date.parse(f.endedAt) >= first.getTime())) };
+}
+
+/** Over some ended fasts: how many, the average length, how many reached it, and the average hunger and energy of those
+ *  that say how they felt, with how many did and the lowest and highest given (null when none did). */
+function fastSummary(ended: Fast[]) {
   const avg = (xs: number[]) => (xs.length ? xs.reduce((t, x) => t + x, 0) / xs.length : null);
   const lo = (xs: number[]) => (xs.length ? Math.min(...xs) : null), hi = (xs: number[]) => (xs.length ? Math.max(...xs) : null);
   const hunger = ended.flatMap((f) => (f.hunger ? [f.hunger] : [])), energy = ended.flatMap((f) => (f.energy ? [f.energy] : []));
   return {
-    perDay, count: ended.length,
+    count: ended.length,
     avgH: avg(ended.map((f) => fastSeconds(f) / 3600)),
     reached: ended.filter((f) => fastReached(f)).length,
     hunger: avg(hunger), hungerN: hunger.length, hungerLo: lo(hunger), hungerHi: hi(hunger),
     energy: avg(energy), energyN: energy.length, energyLo: lo(energy), energyHi: hi(energy),
+  };
+}
+
+/** Stats → Fasting over a period (from, to in ms; null: from the first fast, up to now), by the fasts that ended in it:
+ *  fastSummary's numbers, the hours fasted in all, the longest fast, the most days in a row you reached your fast (as
+ *  fastStreak counts them, a run reaching into the period from before it counted from the period's first day), and
+ *  each fast's hours, oldest first, for the chart. */
+export function fastPeriod(fasts: Fast[], from: number | null, to: number | null, now: number, s?: FastSchedule) {
+  const end = Math.min(to ?? now, now);
+  const ended = fasts.filter((f) => { if (!f.endedAt) return false; const t = Date.parse(f.endedAt); return (from == null || t >= from) && t < end; })
+    .sort((a, b) => Date.parse(a.endedAt!) - Date.parse(b.endedAt!));
+  const longest = ended.reduce<Fast | null>((b, f) => (!b || fastSeconds(f) > fastSeconds(b) ? f : b), null);
+  const { reached, due, open } = runDays(fasts, now, s);
+  let best = 0, run = 0;
+  const d = midnight(from ?? (ended[0] ? Date.parse(ended[0].startedAt) : end));
+  for (; d.getTime() < end; d.setDate(d.getDate() + 1)) {
+    if (!due(d)) continue;
+    if (reached.has(ymd(d))) best = Math.max(best, ++run);
+    else if (!open(d)) run = 0;
+  }
+  return {
+    ...fastSummary(ended),
+    totalH: ended.reduce((t, f) => t + fastSeconds(f) / 3600, 0),
+    longest: longest && { id: longest.id, h: fastSeconds(longest) / 3600, endedAt: longest.endedAt! },
+    bestRun: best,
+    each: ended.map((f) => ({ id: f.id, endedAt: f.endedAt!, h: fastSeconds(f) / 3600, targetH: f.targetH, plan: f.plan })),
   };
 }
