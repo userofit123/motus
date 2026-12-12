@@ -95,12 +95,17 @@ export function syncRoutes(r: Router) {
     const here = await readRows(ctx.q, list.filter((c) => RULED.has(c.tbl))); // the only rows the rules look at
     // a fast the schedule logged: its day on the device's clock (tz, sent by the app; an older app: this server's)
     const skipped = await skippedFasts(ctx.q, ctx.userId, list, tzOf({ tz: b.tz == null ? "" : String(b.tz) }));
-    const running = skipped.size ? (await ctx.q.query("SELECT id FROM fasts WHERE ended_at IS NULL")).rows.map((x: any) => String(x.id)) : [];
+    // a fast running here that this same push deletes or ends (a fast ended by hand, then a scheduled one started) no
+    // longer runs once the push is written
+    const stops = new Set(list.filter((c) => c.tbl === "fasts" && (c.op === "delete" || c.row?.ended_at != null)).map((c) => String(c.pk.id)));
+    const running = skipped.size ? (await ctx.q.query("SELECT id FROM fasts WHERE ended_at IS NULL")).rows.map((x: any) => String(x.id)).filter((x) => !stops.has(x)) : [];
+    // the settings (where the skip list lives) changed after the fast was deleted: here, or in this same push
     const skipAt = skipped.size ? (await ctx.q.query("SELECT max(at) AS at FROM sync_log WHERE tbl = 'user_settings'")).rows[0]?.at : null;
+    const skipSent = list.some((c) => c.tbl === "user_settings" && c.op === "upsert");
     for (const c of list) {
       const last = await lastLogged(c), k = keyOf(c.tbl, c.pk);
       const o = overrule(c, { row: here.get(k) ?? null, lastOp: last?.op, skipped: skipped.get(k), otherRunning: running.some((x) => x !== c.pk.id),
-        skipChangedSince: skipAt != null && last != null && new Date(skipAt) > new Date(last.at) });
+        skipChangedSince: skipSent || (skipAt != null && last != null && new Date(skipAt) > new Date(last.at)) });
       const wins = o ?? (!(last && last.origin !== device && new Date(last.at) > new Date(c.at)) || (perColumn(c) && last.op !== "delete"));
       (wins ? accepted : rejected).push(c);
     }

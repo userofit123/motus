@@ -1,6 +1,6 @@
 // Fasting (M-301): one fast runs at a time, ends with its length kept, and fasting goals count it; a fast is never training.
 import { describe, it, expect, beforeAll } from "vitest";
-import { createEngine, type Engine } from "../src/index";
+import { createEngine, replica, type Engine } from "../src/index";
 import { pgliteDb } from "../src/adapters/pglite";
 import { uuidv7 } from "../src/ids";
 import { migrate } from "../src/migrate";
@@ -216,6 +216,51 @@ describe("fasts", () => {
     expect([res.applied, res.failed, res.rejected.map((x: any) => x.op)]).toEqual([0, [], ["delete"]]);
     expect((await call("GET", "/fasts")).map((x: any) => x.id)).toEqual([own.id]);
     await call("DELETE", `/fasts/${own.id}`);
+  });
+  it("takes \"Don't skip\" and the scheduled fast it lets back in, sent or pulled together", async () => {
+    const start = hoursAgo(30), day = start.slice(0, 10), body = { plan: "16:8", startedAt: start, endedAt: hoursAgo(14), auto: true };
+    // the phone sends both at once: its day off the skip list, and the fast logged again after the deletion here
+    const f = await call("POST", "/fasts", body);
+    const row = (await eng.db.admin.query("SELECT to_jsonb(x) AS r FROM fasts x WHERE id = $1", [f.id])).rows[0].r;
+    await call("DELETE", `/fasts/${f.id}`);
+    await call("PUT", "/settings", { fastSchedule: { on: true, skip: [day] } });
+    const at = new Date(Date.now() + 1000).toISOString();
+    const settings = { user_id: U, data: { fastSchedule: { on: true, skip: [] } }, updated_at: at };
+    const res = await call("POST", "/sync/push", { device: "phone", tz: 0, changes: [
+      { tbl: "user_settings", pk: { user_id: U }, op: "upsert", at, row: settings },
+      { tbl: "fasts", pk: { id: f.id }, op: "upsert", at, row }] });
+    expect([res.applied, res.failed, res.rejected]).toEqual([2, [], []]);
+    expect((await call("GET", "/fasts")).map((x: any) => x.id)).toEqual([f.id]);
+    // a device that still skips the day pulls both in one go: it keeps the fast, and sends no deletion back
+    await call("DELETE", `/fasts/${f.id}`);
+    const localDay = new Date(Date.parse(start) - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    await call("PUT", "/settings", { fastSchedule: { on: true, skip: [localDay] } });
+    const dev = await createEngine(await pgliteDb("memory://"), { mode: "local", seed: false });
+    const cat = await call("GET", "/sync/catalog");
+    await replica.loadCatalog(dev.db, cat.stamp, cat.rows);
+    const device = (await replica.loadSnapshot(dev.db, await call("GET", "/sync/snapshot"))).device;
+    await call("PUT", "/settings", { fastSchedule: { on: true, skip: [] } });
+    const g = await call("POST", "/fasts", body);
+    const p = await eng.handle({ method: "GET", path: "/sync/pull", query: { since: String((await replica.replicaMeta(dev.db)).cursor), device }, userId: U });
+    const changes = (p.body as any).changes;
+    expect(changes.map((c: any) => c.tbl).sort()).toEqual(["fasts", "user_settings"]);
+    await replica.applyRemote(dev.db, U, changes, (p.body as any).cursor);
+    expect((await dev.db.admin.query("SELECT id FROM fasts")).rows.map((x: any) => x.id)).toEqual([g.id]);
+    expect((await replica.localChanges(dev.db)).changes.filter((c) => c.tbl === "fasts")).toEqual([]);
+    await call("DELETE", `/fasts/${g.id}`);
+    await call("PUT", "/settings", { fastSchedule: { on: false, skip: [] } });
+  });
+  it("takes a fast ended by hand and a scheduled one started after it in one send", async () => {
+    const own = await call("POST", "/fasts", { plan: "16:8", startedAt: hoursAgo(3) });
+    const ended = { ...(await eng.db.admin.query("SELECT to_jsonb(x) AS r FROM fasts x WHERE id = $1", [own.id])).rows[0].r, ended_at: hoursAgo(2) };
+    const auto = { id: uuidv7(), user_id: U, started_at: hoursAgo(1), ended_at: null, target_h: 16, plan: "16:8", auto: true, hunger: null, energy: null, note: null };
+    const at = new Date(Date.now() + 1000).toISOString();
+    const res = await call("POST", "/sync/push", { device: "phone", tz: 0, changes: [
+      { tbl: "fasts", pk: { id: own.id }, op: "upsert", at, row: ended },
+      { tbl: "fasts", pk: { id: auto.id }, op: "upsert", at, row: auto }] });
+    expect([res.applied, res.failed, res.rejected]).toEqual([2, [], []]);
+    expect((await call("GET", "/fasts")).filter((x: any) => x.endedAt == null && x.ended_at == null).map((x: any) => x.id)).toEqual([auto.id]);
+    for (const id of [own.id, auto.id]) await call("DELETE", `/fasts/${id}`);
   });
   it("refuses a note that isn't text", async () => {
     const f = await call("POST", "/fasts", { plan: "16:8", startedAt: hoursAgo(80), endedAt: hoursAgo(64) });
