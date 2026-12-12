@@ -81,5 +81,5 @@ const schedText = computed(() => {
 
 <style scoped>
 /* the schedule's day under its row, on the row's left edge */
-.fs-bar { margin-top: var(--hg); }
+.fs-bar { margin-top: var(--hg); padding-inline: 4px; }
 </style>

@@ -45,5 +45,5 @@ const label = computed(() => (g.value.reached ? `Fasted ${fmt.value.dur(g.value.
 .ft-row > div { display: flex; flex-direction: column; align-items: center; gap: var(--tdy); min-width: 0; text-align: center; }
 .ft-row > div + div { border-left: 1px solid var(--ol); }
 .ft-row small { font-size: var(--fs-xs); color: var(--tx2); }
-.ft-row b { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ft-row b { font-weight: 600; font-variant-numeric: tabular-nums; text-wrap: balance; }
 </style>

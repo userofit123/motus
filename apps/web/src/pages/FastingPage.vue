@@ -193,7 +193,7 @@ await loaded(fasts);
     <div v-if="!running && status" class="card fa-st">
       <Ring :pct="stPct" :size="56" :stroke="6" />
       <div class="grow fa-l"><div class="lbl">{{ status.kind === "fast" ? "Fasting" : "Eating window" }}</div><div class="fa-big num">{{ stLeft }}<small>{{ status.kind === "fast" ? "left to fast" : "left to eat" }}</small></div>
-        <DotLine class="tiny" :parts="status.kind === 'fast' ? [`Ends ${when(new Date(status.until).toISOString())}`, `Started ${when(new Date(status.from).toISOString())}`] : status.scheduled ? nextFastParts(fmt, status.until, sched.targetH) : [`Closes ${when(new Date(status.until).toISOString())}`, `A ${fmt.num(last?.targetH ?? 16, 1)} h fast leaves ${fmt.num(24 - (last?.targetH ?? 16), 1)} h to eat`]" /></div>
+        <DotLine class="tiny" :parts="status.kind === 'fast' ? [`Ends ${when(new Date(status.until).toISOString())}`, `Scheduled from ${when(new Date(status.from).toISOString())}`] : status.scheduled ? nextFastParts(fmt, status.until, sched.targetH) : [`Closes ${when(new Date(status.until).toISOString())}`, `A ${fmt.num(last?.targetH ?? 16, 1)} h fast leaves ${fmt.num(24 - (last?.targetH ?? 16), 1)} h to eat`]" /></div>
     </div>
 
     <div v-if="!running" class="card">

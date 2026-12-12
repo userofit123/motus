@@ -719,7 +719,7 @@ await loaded(home, ach, avail, hDay, ready, nightsQ, dailyQ, todayCal);
           <div v-else-if="fastSt" class="row">
             <Ring :pct="Math.min(1, (fastNow - fastSt.from) / (fastSt.until - fastSt.from))" :size="40" />
             <div class="grow" style="min-width:0"><div class="big">{{ fmt.dur(Math.max(0, Math.round((fastSt.until - fastNow) / 1000)), true) }}<small>{{ fastSt.kind === "fast" ? "left to fast" : "left to eat" }}</small></div>
-              <div class="tiny ellipsis">{{ fastSt.kind === "fast" ? `Ends ${fastWhenAt(fmt, fastSt.until, fastNow)} · Started ${fastWhenAt(fmt, fastSt.from, fastNow)}` : fastSt.scheduled ? nextFastParts(fmt, fastSt.until, s.fastSchedule.targetH, fastNow).join(" · ") : `Closes ${fastWhenAt(fmt, fastSt.until, fastNow)}` }}</div></div>
+              <div class="tiny ellipsis">{{ fastSt.kind === "fast" ? `Ends ${fastWhenAt(fmt, fastSt.until, fastNow)} · Scheduled from ${fastWhenAt(fmt, fastSt.from, fastNow)}` : fastSt.scheduled ? nextFastParts(fmt, fastSt.until, s.fastSchedule.targetH, fastNow).join(" · ") : `Closes ${fastWhenAt(fmt, fastSt.until, fastNow)}` }}</div></div>
             <button class="btn s o keep over" :disabled="fa.busy.value" @click="fa.startNext()">Start</button></div>
           <div v-else class="row">
             <Ring :pct="fa.last.value ? fastSeconds(fa.last.value) / (fa.last.value.targetH * 3600) : 0" :size="40" :done="!!fa.last.value && fastReached(fa.last.value)" />
