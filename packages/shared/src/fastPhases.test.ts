@@ -16,9 +16,10 @@ describe("fast phases", () => {
   it("finds the phase at a time, a phase's start belonging to it", () => {
     expect(fastPhaseAt(0)).toBe(0);
     expect(fastPhaseAt(4 * H - 1)).toBe(0);
-    expect(fastPhaseAt(4 * H)).toBe(1);
+    expect(fastPhaseAt(4 * H)).toBe(0);
+    expect(fastPhaseAt(4 * H + 1)).toBe(1);
     expect(fastPhaseAt(13 * H)).toBe(2);
-    expect(fastPhaseAt(18 * H)).toBe(3);
+    expect(fastPhaseAt(18 * H)).toBe(2);
     expect(fastPhaseAt(72 * H)).toBe(FAST_PHASES.length - 1);
   });
   it("splits a fast's time over the phases", () => {
@@ -55,6 +56,10 @@ describe("fast phases", () => {
   });
   it("an ended fast stands where it ended", () => {
     expect(fastPhaseNow(fast("a", 16), T0 + 50 * H * 1000).phase.id).toBe("fat");
+  });
+  it("a fast of exactly a phase's start is still in the phase before", () => {
+    expect(fastPhaseNow(fast("a", 12), T0).phase.id).toBe("early");
+    expect(fastPhaseStats([fast("a", 12)]).deepest).toBe(1);
   });
   it("adds up the phases over fasts, leaving out a running one", () => {
     const st = fastPhaseStats([fast("a", 16), fast("b", 20), fast("c", 2), fast("d", null)]);

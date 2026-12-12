@@ -24,7 +24,7 @@ const range = (t: (typeof times.value)[number]) => (t.to == null ? `${t.from / 3
 const bpm = computed(() => times.value.map((t) => {
   if (!p.hr?.length || !t.spent) return null;
   const a = start.value / 1000 + t.from, b = a + t.spent;
-  const in_ = p.hr.filter(([s]) => s >= a && s < b);
+  const in_ = p.hr.filter(([s, v]) => v > 0 && s >= a && s < b);
   return in_.length ? Math.round(in_.reduce((x, [, v]) => x + v, 0) / in_.length) : null;
 }));
 const head = computed(() => {

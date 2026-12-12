@@ -26,14 +26,14 @@ const endS = (i: number) => (i + 1 < FAST_PHASES.length ? startS(i + 1) : Infini
 /** The phase a fast is in after `sec` seconds (index into FAST_PHASES). */
 export const fastPhaseAt = (sec: number) => {
   let i = 0;
-  while (i + 1 < FAST_PHASES.length && sec >= startS(i + 1)) i++;
+  while (i + 1 < FAST_PHASES.length && sec > startS(i + 1)) i++;
   return i;
 };
 
 /** Seconds spent in each phase by a fast that has lasted `sec` seconds, one per phase (0 for a phase not reached), and
  *  each phase's start and end in seconds from the fast's start (end null for the last, which runs on). */
 export const fastPhaseTimes = (sec: number) =>
-  FAST_PHASES.map((p, i) => ({ phase: p, from: startS(i), to: Number.isFinite(endS(i)) ? endS(i) : null, spent: Math.max(0, Math.min(sec, endS(i)) - startS(i)), reached: i === 0 || sec > startS(i) }));
+  FAST_PHASES.map((p, i) => ({ phase: p, from: startS(i), to: Number.isFinite(endS(i)) ? endS(i) : null, spent: Math.max(0, Math.min(sec, endS(i)) - startS(i)), reached: i <= fastPhaseAt(sec) }));
 
 /** Where a fast stands in its phases at `now` (an ended fast where it ended): the phase it is in, the seconds in it so far,
  *  and when the next one starts (ms; null past the last). */
