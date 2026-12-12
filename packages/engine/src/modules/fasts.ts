@@ -43,8 +43,8 @@ export function fastRoutes(r: Router) {
   // newest first: the running one (if any) on top, then the finished ones. `from` and `to` (both, as times): only the
   // fasts that reach into that span, however old (a day on the timeline), so the newest-100 limit never hides them.
   r.get("/fasts", async ({ q }, _p, _b, qs) => {
-    const limit = Math.min(500, Math.max(1, Number(qs.limit) || 100));
     const span = qs.from && qs.to ? [isoTime(qs.from), isoTime(qs.to)] : null;
+    const limit = Math.min(span ? 5000 : 500, Math.max(1, Number(qs.limit) || 100));
     return (await q.query(`SELECT * FROM fasts ${span ? "WHERE started_at < $3 AND coalesce(ended_at,'infinity') > $2" : ""} ORDER BY (ended_at IS NULL) DESC, started_at DESC LIMIT $1`,
       [limit, ...(span ?? [])])).rows.map((x: any) => camel(x));
   });

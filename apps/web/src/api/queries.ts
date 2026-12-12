@@ -74,9 +74,9 @@ export function useActivityFigures() {
 // fasting (feature "fasting"): the running fast first, then the finished ones, newest first
 // enabled: the shell and the quick menu ask only while the feature is on
 export const useFasts = (enabled: MaybeRef<boolean | undefined> = true) => useQuery({ queryKey: ["fasts"], queryFn: () => api.get<Fast[]>("/fasts"), enabled: computed(() => !!unref(enabled)) });
-// the fasts reaching into a period (Stats → Fasting), up to 500: the list above holds only the newest 100
+// the fasts reaching into a period (Stats → Fasting), up to 5000 (the server keeps 500 for a plain list): the list above holds only the newest 100
 export const useFastsIn = (range: MaybeRef<{ from?: string; to?: string }>, enabled: MaybeRef<boolean | undefined> = true) => useQuery({ queryKey: computed(() => ["fasts", unref(range)]),
-  queryFn: () => { const r = unref(range); return api.get<Fast[]>("/fasts", { from: r.from ?? new Date(0).toISOString(), to: r.to ?? new Date(Date.now() + 86400000).toISOString(), limit: 500 }); }, enabled: computed(() => !!unref(enabled)) });
+  queryFn: () => { const r = unref(range); return api.get<Fast[]>("/fasts", { from: r.from ?? new Date(0).toISOString(), to: r.to ?? new Date(Date.now() + 86400000).toISOString(), limit: 5000 }); }, enabled: computed(() => !!unref(enabled)) });
 export const useBody = (kind?: string) => useQuery({ queryKey: ["body", kind ?? "all"], queryFn: () => api.get("/body", { kind }) });
 export const useSchedules = () => useQuery({ queryKey: ["schedules"], queryFn: () => api.get("/schedules") });
 export const useTemplates = () => useQuery({ queryKey: ["static", "templates"], queryFn: () => api.get("/templates"), staleTime: Infinity });

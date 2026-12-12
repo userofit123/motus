@@ -96,6 +96,12 @@ const T = computed(() => totals(d.value)), P = computed(() => totals(p.value));
 // the volume as the value with its unit small beside it ("12.4k" kg), as the other tiles' units
 const volParts = computed(() => unitOf(fmt.value.vol(T.value?.volumeKg ?? 0)));
 const change = (k: string) => { const pc = percentChange((T.value as any)?.[k], (P.value as any)?.[k]); return pc && `${pc} vs previous`; };
+// the week starts from `start` to the period's last week
+const weekKeys = (start: Date) => {
+  const keys: string[] = [], p = per.value, last = weekStartDate(p.to ? new Date(p.to.getTime() - 1) : new Date(), s.value.firstDay);
+  for (let w = weekStartDate(start, s.value.firstDay); w <= last; w = new Date(w.getFullYear(), w.getMonth(), w.getDate() + 7)) keys.push(ymd(w));
+  return keys;
+};
 // weeks in range
 const weeks = computed(() => {
   if (!d.value) return [];
@@ -106,9 +112,7 @@ const weeks = computed(() => {
   let w = weekStartDate(p.from ?? new Date(d.value.workouts[0]?.startedAt ?? Date.now()), fd);
   if (p.from && ["4w", "3m", "6m", "1y"].includes(rk.value) && w < p.from) w.setDate(w.getDate() + 7);
   if (!p.from) w = new Date(Math.min(w.getTime(), new Date(last.getFullYear(), last.getMonth(), last.getDate() - 7 * 7).getTime()));
-  const keys: string[] = [];
-  for (; w <= last; w = new Date(w.getFullYear(), w.getMonth(), w.getDate() + 7)) keys.push(ymd(w));
-  for (const k of keys.slice(-104)) m.set(k, { workouts: 0, sets: 0, volumeKg: 0, muscles: {} as Record<string, number>, timeS: 0 });
+  for (const k of weekKeys(w).slice(-104)) m.set(k, { workouts: 0, sets: 0, volumeKg: 0, muscles: {} as Record<string, number>, timeS: 0 });
   for (const w of d.value.workouts) { const k = weekStartOf(new Date(w.startedAt), s.value.firstDay); const x = m.get(k); if (!x) continue; x.workouts++; x.sets += w.sets; x.volumeKg += w.volumeKg; x.timeS += w.durationS; for (const [mm, v] of Object.entries(w.muscles as Record<string, number>)) x.muscles[mm] = (x.muscles[mm] ?? 0) + v; }
   for (const a of d.value.activities) { const x = m.get(weekStartOf(new Date(a.startedAt), s.value.firstDay)); if (x && isTraining(a.type)) x.timeS += a.durationS; }
   return [...m].map(([k, v]) => ({ week: k, ...v }));
@@ -190,13 +194,17 @@ const totalsFrom = (kind: string) => fromWhere((d.value?.daily ?? []).filter((x:
 const avgOf = (pts: { y: number }[]) => pts.reduce((t, p) => t + p.y, 0) / Math.max(1, pts.length);
 // fasting (optional feature, M-301): the fasts that ended in the period, as the Fasting page counts them (fastPeriod);
 // a fast is nutrition, so it has its own tab and is never in the training numbers above
-const fastQ = useFastsIn(range, fastOn), fastPrevQ = useFastsIn(prevRange, fastOn);
+const fastQ = useFastsIn(range, fastOn), fastPrevQ = useFastsIn(prevRange, computed(() => fastOn.value && !!per.value.prevFrom));
 const FP = computed(() => { const p = per.value; return fastPeriod(fastQ.data.value ?? [], p.from?.getTime() ?? null, p.to?.getTime() ?? null, Date.now(), s.value.fastSchedule); });
 const FPP = computed(() => { const p = per.value; return p.prevFrom ? fastPeriod(fastPrevQ.data.value ?? [], p.prevFrom.getTime(), p.prevTo!.getTime(), Date.now()) : null; });
 const fastChange = (k: "count" | "totalH") => { const pc = percentChange(FP.value[k], FPP.value?.[k]); return pc && `${pc} vs previous`; };
 // each week's fasts and hours, by the week a fast ended in, on the same weeks as Overview's charts
-const fastWeeks = computed(() => weeks.value.map((w) => { const fs = FP.value.each.filter((f) => weekStartOf(new Date(f.endedAt), s.value.firstDay) === w.week);
-  return { week: w.week, n: fs.length, h: fs.reduce((t, f) => t + f.h, 0) }; }));
+// (All time starts at the first workout or fast, whichever is earlier)
+const fastWeeks = computed(() => { const p = per.value, e = FP.value.each;
+  const first = Math.min(d.value?.workouts[0] ? new Date(d.value.workouts[0].startedAt).getTime() : Infinity, e[0] ? new Date(e[0].endedAt).getTime() : Infinity);
+  const keys = p.from ? weeks.value.map((w) => w.week) : weekKeys(new Date(Math.min(first, Date.now()))).slice(-104);
+  return keys.map((k) => { const fs = e.filter((f) => weekStartOf(new Date(f.endedAt), s.value.firstDay) === k);
+    return { week: k, n: fs.length, h: fs.reduce((t, f) => t + f.h, 0) }; }); });
 // show the page once its data is in, all at once
 await loaded(st, prev, ach, avail, fastQ, fastPrevQ);
 // a tab that isn't there (Sleep in a link, after its data was deleted) falls back to Overview
