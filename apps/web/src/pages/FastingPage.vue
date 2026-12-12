@@ -126,8 +126,9 @@ const weekHours = computed(() => thisWeek.value.reduce((t, f) => t + fastSeconds
 const weekReached = computed(() => thisWeek.value.filter((f) => fastReached(f)).length);
 const longest = computed(() => past.value.reduce<Fast | null>((b, f) => (!b || fastSeconds(f) > fastSeconds(b) ? f : b), null));
 // the last 7 days and the days in a row that reached their length
-const week = computed(() => fastWeek(past.value, now.value));
-const streak = computed(() => fastStreak(past.value, now.value, sched.value));
+const week = computed(() => fastWeek(past.value, now.value, sched.value));
+// every fast, running ones too: a scheduled fast under way keeps the run going (fastStreak)
+const streak = computed(() => fastStreak(list.value, now.value, sched.value));
 // the last 4 weeks
 const trends = computed(() => fastTrends(list.value, now.value));
 const feel = (v: number | null) => (v == null ? "-" : FEEL_WORDS[Math.round(v) - 1]);

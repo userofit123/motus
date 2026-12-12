@@ -78,7 +78,9 @@ export function fastStatus(s: FastSchedule, fasts: Pick<Fast, "startedAt" | "end
 /** What the schedule's auto-start and auto-end do now, if anything: end the fast it logged once its length is reached
  *  (at the scheduled end, however late the app opens), or log the latest window since auto went on that no fast covers
  *  (running, or whole when the app was closed through it). A skipped day, a fast the person started or ended in the
- *  window, and a fast they started themselves are left alone. */
+ *  window, and a fast they started themselves are left alone. A fast the schedule logged for the window's day counts
+ *  even when its times were changed so it no longer reaches into the window: logging the window again would be refused
+ *  (its id comes from the scheduled start, modules/fasts.ts). */
 export type FastAutoStep = { end: { id: string; endedAt: string } } | { start: { plan: string; targetH: number; startedAt: string; endedAt: string | null } } | null;
 export function fastAutoStep(s: FastSchedule, fasts: Pick<Fast, "id" | "startedAt" | "endedAt" | "targetH" | "auto">[], now: number): FastAutoStep {
   if (!s.on || !s.auto || !s.since) return null;
@@ -90,29 +92,41 @@ export function fastAutoStep(s: FastSchedule, fasts: Pick<Fast, "id" | "startedA
   const w = scheduledStarts(s, Math.max(Date.parse(s.since), now - 2 * DAY), now).filter((x) => !x.skipped).pop();
   if (!w) return null;
   const end = w.at + s.targetH * HOUR;
-  if (fasts.some((f) => Date.parse(f.startedAt) < Math.min(end, now) && (f.endedAt ? Date.parse(f.endedAt) : Infinity) > w.at)) return null;
+  if (fasts.some((f) => (Date.parse(f.startedAt) < Math.min(end, now) && (f.endedAt ? Date.parse(f.endedAt) : Infinity) > w.at)
+    || (f.auto && ymd(new Date(f.startedAt)) === w.day))) return null;
   return { start: { plan: s.plan, targetH: s.targetH, startedAt: new Date(w.at).toISOString(), endedAt: now >= end ? new Date(end).toISOString() : null } };
 }
 
-/** The last `n` days, oldest first, each by the fasts that ended on it: reached (one reached its length), short (fasts
- *  ended, none reached it) or none. */
+/** The day a finished fast counts on, the same for the last 7 days and the days in a row: with a schedule on, the day
+ *  it started (as the schedule and `skip` name a window: the fast from Monday 20:00 to Tuesday 12:00 is Monday's);
+ *  without one, the day it ended (the day the fast was done). */
+const fastDay = (f: Fast, sched: FastSchedule | null) => ymd(new Date(sched ? f.startedAt : f.endedAt!));
+const onSchedule = (s?: FastSchedule) => (s?.on && s.days.length ? s : null);
+
+/** The last `n` days, oldest first, each by the fasts that count on it (fastDay): reached (one reached its length),
+ *  short (fasts ended, none reached it) or none. */
 export type FastDayState = "reached" | "short" | "none";
-export function fastWeek(fasts: Fast[], now: number, n = 7): { day: string; date: Date; state: FastDayState }[] {
-  const out: { day: string; date: Date; state: FastDayState }[] = [];
+export function fastWeek(fasts: Fast[], now: number, s?: FastSchedule, n = 7): { day: string; date: Date; state: FastDayState }[] {
+  const sched = onSchedule(s), out: { day: string; date: Date; state: FastDayState }[] = [];
   for (let i = n - 1; i >= 0; i--) {
     const d = midnight(now); d.setDate(d.getDate() - i);
-    const day = ymd(d), ended = fasts.filter((f) => f.endedAt && ymd(new Date(f.endedAt)) === day);
+    const day = ymd(d), ended = fasts.filter((f) => f.endedAt && fastDay(f, sched) === day);
     out.push({ day, date: d, state: ended.some((f) => fastReached(f)) ? "reached" : ended.length ? "short" : "none" });
   }
   return out;
 }
-/** Days in a row with a fast that reached its length, up to today (today still counts as open: a run up to yesterday
- *  goes on until the day is over). With a schedule on, only its days count, each by the fast that started on it (as
- *  `skip` names a day): a day off the schedule or skipped is stepped over, neither counted nor breaking the run. */
+/** Days in a row with a fast that reached its length (counted on its fastDay), up to today (today still counts as
+ *  open: a run up to yesterday goes on until the day is over). With a schedule on, only its days count: a day off the
+ *  schedule or skipped is stepped over, neither counted nor breaking the run, and so is a day whose fast is still
+ *  under way (its scheduled window not over yet, or a fast started on it still running: yesterday's 20:00 fast at
+ *  10:00 today). */
 export function fastStreak(fasts: Fast[], now: number, s?: FastSchedule): number {
-  const sched = s?.on && s.days.length ? s : null;
-  const reached = new Set(fasts.filter((f) => f.endedAt && fastReached(f)).map((f) => ymd(new Date(sched ? f.startedAt : f.endedAt!))));
+  const sched = onSchedule(s);
+  const reached = new Set(fasts.filter((f) => f.endedAt && fastReached(f)).map((f) => fastDay(f, sched)));
+  const running = new Set(fasts.filter((f) => !f.endedAt).map((f) => ymd(new Date(f.startedAt))));
+  const [hh = 0, mm = 0] = (sched?.start ?? "0:0").split(":").map(Number);
   const due = (d: Date) => !sched || (sched.days.includes(d.getDay()) && !sched.skip.includes(ymd(d)));
+  const open = (d: Date) => { const at = new Date(d); at.setHours(hh, mm, 0, 0); return at.getTime() + sched!.targetH * HOUR > now || running.has(ymd(d)); };
   // no run reaches past the oldest fast
   const oldest = fasts.reduce((m, f) => Math.min(m, Date.parse(f.startedAt)), now);
   const d = midnight(now);
@@ -120,7 +134,10 @@ export function fastStreak(fasts: Fast[], now: number, s?: FastSchedule): number
   let n = 0;
   for (; d.getTime() >= midnight(oldest).getTime(); d.setDate(d.getDate() - 1)) {
     if (!due(d)) continue;
-    if (!reached.has(ymd(d))) break;
+    if (!reached.has(ymd(d))) {
+      if (sched && open(d)) continue;
+      break;
+    }
     n++;
   }
   return n;

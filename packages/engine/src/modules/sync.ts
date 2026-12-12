@@ -3,9 +3,9 @@
 import type { Router } from "../router";
 import type { Sql } from "../db";
 import { bad, HttpError } from "../errors";
-import { str } from "../util";
+import { str, tzOf } from "../util";
 import { SYNCED_BY_NAME } from "../sync/tables";
-import { readRows, allRows, applyChanges, latestPerRow, keyOf, overrule, perColumn, RULED, type Change } from "../sync/core";
+import { readRows, allRows, applyChanges, latestPerRow, keyOf, overrule, perColumn, skippedFasts, RULED, type Change } from "../sync/core";
 
 const PAGE = 5000;
 
@@ -93,9 +93,14 @@ export function syncRoutes(r: Router) {
     // A day's number from a current app is merged per column instead (perColumn), unless the newer change deleted it.
     const accepted: Change[] = [], rejected: Change[] = [];
     const here = await readRows(ctx.q, list.filter((c) => RULED.has(c.tbl))); // the only rows the rules look at
+    // a fast the schedule logged: its day on the device's clock (tz, sent by the app; an older app: this server's)
+    const skipped = await skippedFasts(ctx.q, ctx.userId, list, tzOf({ tz: b.tz == null ? "" : String(b.tz) }));
+    const running = skipped.size ? (await ctx.q.query("SELECT id FROM fasts WHERE ended_at IS NULL")).rows.map((x: any) => String(x.id)) : [];
+    const skipAt = skipped.size ? (await ctx.q.query("SELECT max(at) AS at FROM sync_log WHERE tbl = 'user_settings'")).rows[0]?.at : null;
     for (const c of list) {
-      const last = await lastLogged(c);
-      const o = overrule(c, { row: here.get(keyOf(c.tbl, c.pk)) ?? null, lastOp: last?.op });
+      const last = await lastLogged(c), k = keyOf(c.tbl, c.pk);
+      const o = overrule(c, { row: here.get(k) ?? null, lastOp: last?.op, skipped: skipped.get(k), otherRunning: running.some((x) => x !== c.pk.id),
+        skipChangedSince: skipAt != null && last != null && new Date(skipAt) > new Date(last.at) });
       const wins = o ?? (!(last && last.origin !== device && new Date(last.at) > new Date(c.at)) || (perColumn(c) && last.op !== "delete"));
       (wins ? accepted : rejected).push(c);
     }

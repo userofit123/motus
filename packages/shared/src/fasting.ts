@@ -27,8 +27,11 @@ export const fastPlanName = (plan: string | null | undefined, hours: number) =>
   FAST_PLANS.find((p) => p.id === plan)?.name ?? `Custom ${Math.round(hours * 10) / 10} h`;
 
 /** One fast as the app reads it: endedAt null while it runs. auto: logged by the schedule (Fasting → Schedule). hunger
- *  and energy (1-5) and note: how it felt, said when it ended or later on its page; null when not given. */
+ *  and energy (1-5) and note: how it felt, said when it ended or later on its page; null when not given. A note of ""
+ *  says "How did you feel?" was answered or skipped with nothing to add, so no device asks again. */
 export interface Fast { id: string; startedAt: string; endedAt: string | null; targetH: number; plan: string; auto?: boolean; hunger?: number | null; energy?: number | null; note?: string | null }
+/** The answer when the schedule's window is already logged (another device or tab did it first): nothing went wrong. */
+export const FAST_AUTO_LOGGED = "This scheduled fast is already logged";
 /** How hungry or how full of energy, 1-5, in words (the "How did you feel?" step and the fast's page). */
 export const FEEL_WORDS = ["Very low", "Low", "Medium", "High", "Very high"];
 

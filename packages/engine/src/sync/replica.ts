@@ -4,7 +4,7 @@
 // rows the server didn't take ('sync_hold', see Hold).
 import type { Db, Sql } from "../db";
 import { SYNCED } from "./tables";
-import { readRows, applyChanges, latestPerRow, keyOf, overrule, perColumn, REFS, RULED, type Change } from "./core";
+import { readRows, applyChanges, latestPerRow, keyOf, overrule, perColumn, skippedFasts, REFS, RULED, type Change } from "./core";
 import { uuidv7 } from "../ids";
 
 /**
@@ -308,13 +308,14 @@ async function sendTaken(db: Db, userId: string, out: { changes: Change[]; upTo:
  * Returns the answers. post: sends a body to /sync/push and returns the server's answer. Every row sent is either
  * forgotten (taken, or refused for good) or held until later (retryWait), so this always comes to an end.
  */
-export async function pushAll(db: Db, userId: string, post: (body: { device: string; user: string; changes: Change[] }) => Promise<any>, now = Date.now()) {
+export async function pushAll(db: Db, userId: string, post: (body: { device: string; user: string; changes: Change[]; tz: number }) => Promise<any>, now = Date.now()) {
   const answers: any[] = [];
   const device = (await replicaMeta(db)).device;
   for (;;) {
     const out = await localChanges(db, 500, now);
     if (!out.changes.length) break;
-    const res = await post({ device, user: userId, changes: out.changes });
+    // tz: this device's clock, for the day a fast the schedule logged starts on (sync/core overrule)
+    const res = await post({ device, user: userId, changes: out.changes, tz: new Date().getTimezoneOffset() });
     answers.push(res);
     await sendTaken(db, userId, out, res, now);
   }
@@ -368,13 +369,14 @@ async function applyRemoteIn(q: Sql, userId: string, changes: Change[]) {
   for (const e of (await q.query("SELECT DISTINCT ON (tbl, pk) tbl, pk, op, at FROM sync_log WHERE seq > $1 ORDER BY tbl, pk, seq DESC", [m.pushed])).rows)
     mine.set(keyOf(e.tbl, e.pk), { at: new Date(e.at).getTime(), op: e.op });
   const here = await readRows(q, changes.filter((c) => RULED.has(c.tbl)));
+  const skipped = await skippedFasts(q, userId, changes, new Date().getTimezoneOffset());
   const keep: Change[] = [];
   // a day changed here and not yet sent, older or newer than the server's: merged per column (perColumn), the
   // server's typed value or choice coming in when newer (typed_at), this copy's synced value staying; sent again
   const own = new Set<string>();
   const take = changes.filter((c) => {
     const k = keyOf(c.tbl, c.pk), t = mine.get(k);
-    const o = overrule(c, { row: here.get(k) ?? null, lastOp: t?.op ?? null });
+    const o = overrule(c, { row: here.get(k) ?? null, lastOp: t?.op ?? null, skipped: skipped.get(k) });
     if (o === false) keep.push(c);
     if (o != null) return o;
     if (perColumn(c) && t?.op === "upsert") { own.add(k); keep.push(c); return true; }

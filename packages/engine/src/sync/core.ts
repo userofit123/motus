@@ -5,6 +5,7 @@ import type { Sql } from "../db";
 import { isUuid } from "../ids";
 import { SYNCED, SYNCED_BY_NAME } from "./tables";
 import { lockRecords } from "../modules/healthDerive";
+import { getSettings } from "../modules/settings";
 
 export interface Change { tbl: string; pk: Record<string, unknown>; op: "upsert" | "delete"; at: string; row?: Record<string, unknown> | null }
 
@@ -54,18 +55,48 @@ export async function allRows(q: Sql): Promise<Record<string, Record<string, unk
 export const DELETES_WIN = new Set(["workouts", "workout_exercises", "workout_sets"]);
 const finished = (status: unknown) => status != null && status !== "in_progress";
 /** The tables overrule() looks at the row here for. */
-export const RULED = new Set([...DELETES_WIN, "health_imports"]);
+export const RULED = new Set([...DELETES_WIN, "health_imports", "fasts"]);
+const DAY = 86400000;
+const autoFast = (c: Change) => c.tbl === "fasts" && c.op === "upsert" && c.row?.auto === true;
+
+/**
+ * For each fast the schedule logged (auto) among these changes, by keyOf: whether the day it starts on is skipped
+ * (Fasting → Schedule; the skip list holds the start's day on the device's clock, tz in minutes as getTimezoneOffset).
+ * overrule() takes it as here.skipped.
+ */
+export async function skippedFasts(q: Sql, userId: string, changes: Change[], tz: number): Promise<Map<string, boolean>> {
+  const auto = changes.filter(autoFast), out = new Map<string, boolean>();
+  if (!auto.length) return out;
+  const skip = (await getSettings(q, userId)).fastSchedule.skip;
+  for (const c of auto) out.set(keyOf(c.tbl, c.pk), skip.includes(new Date(Date.parse(String(c.row!.started_at)) - tz * 60000).toISOString().slice(0, 10)));
+  return out;
+}
 
 /**
  * Rules that decide before "the newest change wins" (whose clocks can disagree between a phone and a server):
  * a deleted workout stays deleted, and a finished workout never goes back to running (a set ticked or the name changed
  * on a copy that didn't know it was finished must not reopen it). true: the incoming change wins; false: what's here
- * stays; null: newest wins. here: the row as it is now (null: none), and the last thing logged for it here.
+ * stays; null: newest wins. here: the row as it is now (null: none), and the last thing logged for it here; for a fast
+ * the schedule logged, whether its day is skipped (skippedFasts), whether the settings (where the skip list lives)
+ * changed here since it was deleted, and whether another fast is running here.
  */
-export function overrule(c: Change, here: { row: Record<string, unknown> | null; lastOp?: string | null }): boolean | null {
+type Here = { row: Record<string, unknown> | null; lastOp?: string | null; skipped?: boolean; skipChangedSince?: boolean; otherRunning?: boolean };
+export function overrule(c: Change, here: Here): boolean | null {
   if (DELETES_WIN.has(c.tbl)) {
     if (c.op === "delete") return true;
     if (!here.row && here.lastOp === "delete") return false;
+  }
+  // A fast the schedule logged (auto) has the same id on every copy (made from its scheduled start, modules/fasts.ts), so
+  // a copy that logged it before hearing it was deleted (and its day skipped) elsewhere would bring it back as the newer
+  // change. Not here: one whose day is skipped is refused, and so is one deleted here, unless its day was taken off the
+  // skip list after the deletion ("Don't skip", offered for the window under way or the next one, so within 2 days of
+  // its start). A
+  // running one next to another fast running here (started by hand on another device) is refused too: one fast runs at
+  // a time (057), and the device quietly drops its copy instead of showing a change the server didn't accept.
+  if (autoFast(c) && !here.row) {
+    if (here.skipped) return false;
+    if (here.lastOp === "delete" && !(here.skipped === false && here.skipChangedSince && Date.parse(c.at) - Date.parse(String(c.row!.started_at)) < 2 * DAY)) return false;
+    if (here.otherRunning && c.row!.ended_at == null) return false;
   }
   // a Health Connect import deleted anywhere stays deleted: a phone that hadn't heard yet and synced the same day again
   // (a newer imported_at) must not bring it back

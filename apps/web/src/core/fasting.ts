@@ -2,7 +2,7 @@
 // the fast running now, starting one in the last window, and ending it (early ends ask first).
 import { computed, onScopeDispose, readonly, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import { DEFAULT_FAST_PLAN, TOPICS, fastPlanName, fastSeconds, fastReached, fastAutoStep, fastStatus, ymd, type Fast, type FastSchedule } from "@motus/shared";
+import { DEFAULT_FAST_PLAN, FAST_AUTO_LOGGED, TOPICS, fastPlanName, fastSeconds, fastReached, fastAutoStep, fastStatus, ymd, type Fast, type FastSchedule } from "@motus/shared";
 import { useFasts, useSettings, useChange, saveSettings } from "../api/queries";
 import { api } from "../api/client";
 import { invalidate } from "../api/live";
@@ -93,20 +93,21 @@ export const fastWhen = (fmt: ReturnType<typeof useFmt>["value"], ms: number, no
 export const feelFor = ref<Fast | null>(null);
 // when the newest fast asked about ended (or, before any, when this device first looked): kept on the device
 const FELT_UP_TO = "motusFastFeltUpTo";
-/** Asks once how the newest fast felt when it ended since the step was last shown and says nothing yet, however it
- *  ended: End fast here, the schedule's auto-end, the widget, the notification, or another device. Call once, from a
- *  component that stays mounted. */
+/** Asks once how the newest fast felt when it ended since the step was last shown and says nothing yet (note null:
+ *  never answered or skipped on any device, see Fast), however it ended: End fast here, the schedule's auto-end, the
+ *  widget, the notification, or another device. On a device with its own copy, not before a sync has brought in an
+ *  answer given elsewhere. Call once, from a component that stays mounted. */
 export function useFastFeelStep() {
   const { list, loaded } = useRunningFast();
-  watch([loaded, list], () => {
-    if (!loaded.value || feelFor.value) return;
+  watch([loaded, list, () => !sync.on || sync.caughtUp], ([, , caught]) => {
+    if (!loaded.value || !caught || feelFor.value) return;
     const seen = readStr(FELT_UP_TO);
     // a device's first look: fasts that ended before it aren't asked about
     if (!seen) { writeStr(FELT_UP_TO, new Date().toISOString()); return; }
     const newest = list.value.filter((f) => f.endedAt).reduce<Fast | null>((b, f) => (!b || Date.parse(f.endedAt!) > Date.parse(b.endedAt!) ? f : b), null);
     if (!newest || Date.parse(newest.endedAt!) <= Date.parse(seen)) return;
     writeStr(FELT_UP_TO, new Date(newest.endedAt!).toISOString());
-    if (newest.hunger == null && newest.energy == null && !newest.note) feelFor.value = newest;
+    if (newest.hunger == null && newest.energy == null && newest.note == null) feelFor.value = newest;
   }, { immediate: true });
 }
 
@@ -124,9 +125,10 @@ export const autoError = ref("");
 // The schedule's auto-start and auto-end (Fasting → Schedule) while Motus is open: looked at each minute, when the fasts
 // or the schedule change, and when the app comes back on screen. With the app closed nothing runs, so on opening a
 // window is logged from its scheduled start (whole, when it already ended) and a fast it logged ends at its scheduled
-// end, never later. On a device with its own copy, not before the first sync since opening has brought in what other
-// devices did meanwhile (a fast they logged, a day they skipped); the same window logged twice is one fast anyway (its id
-// comes from the scheduled start, modules/fasts.ts). Call once, from a component that stays mounted.
+// end, never later. On a device with its own copy, not before a sync since opening or coming back on screen has brought
+// in what other devices did meanwhile (a fast they logged, a day they skipped; api/replica.ts caughtUp); the same window
+// logged twice is one fast anyway (its id comes from the scheduled start, modules/fasts.ts). Call once, from a component
+// that stays mounted.
 export function useFastAuto(ready: () => boolean) {
   const s = useSettings();
   const on = computed(() => ready() && (!sync.on || sync.caughtUp) && !!s.value.features.fasting && s.value.fastSchedule.on && s.value.fastSchedule.auto);
@@ -151,7 +153,11 @@ export function useFastAuto(ready: () => boolean) {
       if ("end" in step) await api.put(`/fasts/${step.end.id}`, { endedAt: step.end.endedAt });
       else await api.post(`/fasts?tz=${new Date(step.start.startedAt).getTimezoneOffset()}`, { ...step.start, auto: true });
       autoError.value = "";
-    } catch (e) { autoError.value = e instanceof Error ? e.message : String(e); } // done elsewhere: the reload shows it, and clears this
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      // logged already by another device or tab: done, nothing to show
+      autoError.value = msg === FAST_AUTO_LOGGED ? "" : msg;
+    }
     invalidate(FAST_TOPICS);
   }, { immediate: true });
 }

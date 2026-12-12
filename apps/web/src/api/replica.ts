@@ -8,7 +8,8 @@ import { invalidate, setRemoteHandler } from "./live";
 import { readStr, writeStr } from "../core/prefs";
 
 // removed: rows gone from this device when its copy was made again, not yet seen (kept in the copy, R.removedList).
-// caughtUp: the first sync since the app opened has ended (or failed): the copy holds what other devices did meanwhile
+// caughtUp: a sync since the app opened or came back on screen has gone through (or the device is offline): the copy
+// holds what other devices did meanwhile. The schedule's auto-start and "How did you feel?" wait for it (core/fasting).
 export const sync = reactive({ on: false, online: true, syncing: false, waiting: 0, lastAt: 0, error: "", removed: 0, caughtUp: false });
 /** What the person is told about rows removed from this device; with `failed` (kept here, refused) the two read together. */
 export const removedText = (n: number, alone = true) => !n ? ""
@@ -193,7 +194,8 @@ export async function startReplica(user: { id: string }): Promise<boolean> {
   addEventListener("offline", () => unreachable(), { signal });
   // whatever failed while the app was in the background (the phone cuts its network) says nothing about now
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") { failingSince = 0; shownAt = Date.now(); schedule(0); }
+    // back on screen after hours away, other devices may have logged, ended or deleted a fast: not caught up until synced
+    if (document.visibilityState === "visible") { failingSince = 0; shownAt = Date.now(); sync.caughtUp = false; schedule(0); }
     // the app going to the background may be the last chance for a while to send what is waiting
     // (noted unsent at once on every change, while sync.waiting is only counted by the next sync)
     else if (readStr(UNSENT(), "0") !== "0") schedule(0);
@@ -265,7 +267,11 @@ async function run(): Promise<Error | null> {
     if (wrote || !ok) await saved();
     sync.waiting = await R.waitingCount(db).catch(() => sync.waiting);
     noteUnsent(sync.waiting);
-    running = false; sync.syncing = false; sync.caughtUp = true;
+    running = false; sync.syncing = false;
+    // Offline counts as caught up: the schedule still logs a fast with no signal, and when the copy syncs the server
+    // refuses a window deleted or skipped elsewhere meanwhile (sync/core overrule). A sync the server answered with an
+    // error waits for the next one that goes through.
+    if (ok || !sync.online) sync.caughtUp = true;
     if (changed) invalidate(["*"]);
     if (again) { again = false; schedule(0); }
   }

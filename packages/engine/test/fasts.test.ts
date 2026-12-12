@@ -150,8 +150,9 @@ describe("fasts", () => {
     const felt = await call("PUT", `/fasts/${f.id}`, { hunger: 4, energy: 2, note: "  Hungry at 10  " });
     expect([felt.hunger, felt.energy, felt.note]).toEqual([4, 2, "Hungry at 10"]);
     expect((await send("PUT", `/fasts/${f.id}`, { hunger: 6 })).status).toBe(400);
-    const kept = await call("PUT", `/fasts/${f.id}`, { energy: null, note: "" });
-    expect([kept.hunger, kept.energy, kept.note, kept.auto]).toEqual([4, null, null, true]);
+    // a blank note is kept as "": asked and answered (or skipped), so no other device asks again
+    const kept = await call("PUT", `/fasts/${f.id}`, { energy: null, note: "  " });
+    expect([kept.hunger, kept.energy, kept.note, kept.auto]).toEqual([4, null, "", true]);
     expect((await call("POST", "/fasts", { plan: "12:12", startedAt: hoursAgo(1) })).auto).toBe(false);
     await call("DELETE", `/fasts/${(await call("GET", "/fasts"))[0].id}`);
     await call("DELETE", `/fasts/${f.id}`);
@@ -181,6 +182,40 @@ describe("fasts", () => {
     expect(own.status).toBe(200);
     await call("DELETE", `/fasts/${(own.body as any).id}`);
     await call("PUT", "/settings", { fastSchedule: { on: false, skip: [] } });
+  });
+  it("keeps a scheduled fast deleted when a copy that logged it before hearing pushes it later", async () => {
+    const start = hoursAgo(30), body = { plan: "16:8", startedAt: start, endedAt: hoursAgo(14), auto: true };
+    const f = await call("POST", "/fasts", body);
+    const row = (await eng.db.admin.query("SELECT to_jsonb(x) AS r FROM fasts x WHERE id = $1", [f.id])).rows[0].r;
+    await call("DELETE", `/fasts/${f.id}`);
+    // the phone's copy of the same window (same id), changed after the deletion on its clock: refused, the phone gets the deletion
+    const push = (r: Record<string, unknown>, at = new Date().toISOString()) =>
+      call("POST", "/sync/push", { device: "phone", tz: 0, changes: [{ tbl: "fasts", pk: { id: f.id }, op: "upsert", at, row: r }] });
+    const res = await push(row);
+    expect([res.applied, res.failed]).toEqual([0, []]);
+    expect(res.rejected).toMatchObject([{ tbl: "fasts", op: "delete", row: null }]);
+    expect(await call("GET", "/fasts")).toEqual([]);
+    // its day skipped (as deleting it in the app does): still refused
+    await call("PUT", "/settings", { fastSchedule: { on: true, skip: [start.slice(0, 10)] } });
+    expect((await push(row)).applied).toBe(0);
+    // "Don't skip": the day is off the skip list, so the window may be logged again
+    await call("PUT", "/settings", { fastSchedule: { on: true, skip: [] } });
+    expect((await push(row)).applied).toBe(1);
+    await call("DELETE", `/fasts/${f.id}`);
+    // never logged here, but its day skipped meanwhile on another device: refused too
+    const other = { ...row, id: uuidv7(), started_at: hoursAgo(80), ended_at: hoursAgo(64) };
+    await call("PUT", "/settings", { fastSchedule: { on: true, skip: [String(other.started_at).slice(0, 10)] } });
+    expect((await call("POST", "/sync/push", { device: "phone", tz: 0, changes: [{ tbl: "fasts", pk: { id: other.id }, op: "upsert", at: new Date().toISOString(), row: other }] })).applied).toBe(0);
+    await call("PUT", "/settings", { fastSchedule: { on: false, skip: [] } });
+    expect(await call("GET", "/fasts")).toEqual([]);
+  });
+  it("drops a scheduled start sent while a fast started by hand runs here, without an error", async () => {
+    const own = await call("POST", "/fasts", { plan: "16:8", startedAt: hoursAgo(2) });
+    const auto = { id: uuidv7(), user_id: U, started_at: hoursAgo(1), ended_at: null, target_h: 16, plan: "16:8", auto: true, hunger: null, energy: null, note: null };
+    const res = await call("POST", "/sync/push", { device: "phone", tz: 0, changes: [{ tbl: "fasts", pk: { id: auto.id }, op: "upsert", at: new Date().toISOString(), row: auto }] });
+    expect([res.applied, res.failed, res.rejected.map((x: any) => x.op)]).toEqual([0, [], ["delete"]]);
+    expect((await call("GET", "/fasts")).map((x: any) => x.id)).toEqual([own.id]);
+    await call("DELETE", `/fasts/${own.id}`);
   });
   it("refuses a note that isn't text", async () => {
     const f = await call("POST", "/fasts", { plan: "16:8", startedAt: hoursAgo(80), endedAt: hoursAgo(64) });

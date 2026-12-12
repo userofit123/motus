@@ -1,7 +1,7 @@
 // Fasting (optional feature "fasting", M-301): start a fast against a window (16:8, OMAD, hours of your own), end it,
 // fix its times afterwards, or delete it. One fast runs at a time. A fast is nutrition, not training: nothing here
 // touches workouts, activities or the training and activity scores.
-import { FAST_PLANS, CUSTOM_FAST, FAST_MIN_H, FAST_MAX_H } from "@motus/shared";
+import { FAST_PLANS, CUSTOM_FAST, FAST_MIN_H, FAST_MAX_H, FAST_AUTO_LOGGED } from "@motus/shared";
 import type { Router } from "../router";
 import type { Sql } from "../db";
 import { camel, id, oneOf, numOrNull, intOrNull, isoTime, tzOf } from "../util";
@@ -32,8 +32,7 @@ const one = async (q: Sql, fid: string) => {
 // the index that keeps one fast running (migration 057) refuses a second start that passed the check at the same time
 const oneRunning = (why: string) => (e: unknown): never => { if (String((e as Error)?.message).includes("fasts_one_running")) throw bad(why); throw e; };
 // a scheduled fast another device or tab logged first (the same id, or migration 060's index): nothing to add
-const LOGGED = "This scheduled fast is already logged";
-const loggedOnce = (e: unknown): never => { if (/fasts_pkey|fasts_auto_once/.test(String((e as Error)?.message))) throw bad(LOGGED); throw e; };
+const loggedOnce = (e: unknown): never => { if (/fasts_pkey|fasts_auto_once/.test(String((e as Error)?.message))) throw bad(FAST_AUTO_LOGGED); throw e; };
 
 // two fasts never overlap (a running one reaches to infinity)
 async function noOverlap(q: Sql, fid: string, start: string, end: string | null) {
@@ -94,7 +93,7 @@ export function fastRoutes(r: Router) {
     // skip may have come in after this device worked out its step. Its day is the start's on the device's clock (tz).
     const fid = auto ? String((await ctx.q.query("SELECT md5($1 || ':fast-auto:' || $2)::uuid::text AS id", [ctx.userId, new Date(started).toISOString()])).rows[0].id) : uuidv7();
     if (auto) {
-      if ((await ctx.q.query("SELECT 1 FROM fasts WHERE id = $1", [fid])).rows.length) throw bad(LOGGED);
+      if ((await ctx.q.query("SELECT 1 FROM fasts WHERE id = $1", [fid])).rows.length) throw bad(FAST_AUTO_LOGGED);
       const day = new Date(Date.parse(started) - tzOf(qs) * 60000).toISOString().slice(0, 10);
       if ((await getSettings(ctx.q, ctx.userId)).fastSchedule.skip.includes(day)) throw bad("You skipped this scheduled fast");
     }
@@ -110,7 +109,7 @@ export function fastRoutes(r: Router) {
     return one(ctx.q, fid);
   });
   // a partial edit: end it (endedAt), fix when it started or ended, change its window, or say how it felt (hunger and
-  // energy 1-5, a note; null clears one)
+  // energy 1-5, a note; null clears one). A blank note is kept as "": asked and answered (or skipped), see Fast.
   r.put("/fasts/:id", async (ctx, p, b) => {
     const f = await one(ctx.q, id(p.id));
     const rate = (v: unknown, cur: number | null) => {
@@ -122,7 +121,7 @@ export function fastRoutes(r: Router) {
     };
     const hunger = rate(b.hunger, f.hunger), energy = rate(b.energy, f.energy);
     if (b.note !== undefined && b.note !== null && typeof b.note !== "string") throw bad("Write the note as text");
-    const note = b.note === undefined ? f.note : typeof b.note === "string" && b.note.trim() ? b.note.trim().slice(0, 1000) : null;
+    const note = b.note === undefined ? f.note : typeof b.note === "string" ? b.note.trim().slice(0, 1000) : null;
     const plan = b.plan !== undefined ? oneOf(b.plan, PLAN_IDS, CUSTOM_FAST) : f.plan;
     const target = b.plan !== undefined || b.targetH !== undefined ? planHours(plan, b.targetH ?? f.targetH) : f.targetH;
     const started = b.startedAt !== undefined ? notAhead(isoTime(b.startedAt), "start") : new Date(f.startedAt).toISOString();

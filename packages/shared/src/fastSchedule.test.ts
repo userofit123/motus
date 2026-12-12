@@ -45,10 +45,12 @@ describe("fasting schedule", () => {
     expect(fastAutoStep({ ...s, skip: ["2026-12-12"] }, [], at(12, 21))).toBeNull();
     expect(fastAutoStep({ ...s, since: iso(at(12, 21)) }, [], at(12, 22))).toBeNull();
     expect(fastAutoStep({ ...s, auto: false }, [], at(12, 21))).toBeNull();
+    // the window's own auto fast with its times changed so it no longer reaches into the window: not logged again
+    expect(fastAutoStep(s, [fast("a", at(12, 8), at(12, 19), 16, { auto: true })], at(12, 21))).toBeNull();
   });
   it("shows the last days and the days in a row that reached their length", () => {
     const fs = [fast("a", at(9, 20), at(10, 12)), fast("b", at(10, 20), at(11, 12)), fast("c", at(11, 20), at(12, 2))];
-    expect(fastWeek(fs, at(12, 9), 4).map((d) => d.state)).toEqual(["none", "reached", "reached", "short"]);
+    expect(fastWeek(fs, at(12, 9), undefined, 4).map((d) => d.state)).toEqual(["none", "reached", "reached", "short"]);
     expect(fastStreak(fs, at(12, 9))).toBe(2);
     expect(fastStreak([...fs, fast("d", at(12, 20), at(13, 12))], at(13, 13))).toBe(1);
     expect(fastStreak(fs.slice(0, 2), at(11, 13))).toBe(2);
@@ -62,6 +64,20 @@ describe("fasting schedule", () => {
     expect(fastStreak([a, e], at(13, 13), s2)).toBe(1);
     expect(fastStreak([a, e], at(13, 13), { ...s2, skip: ["2026-12-10"] })).toBe(2);
     expect(fastStreak([a, b, e], at(13, 13), { ...s2, on: false })).toBe(1);
+    // the last 7 days put a fast on the same day as the run does: with the schedule on, the day it started
+    expect(fastWeek([a, b], at(11, 13), s2, 3).map((d) => d.state)).toEqual(["reached", "reached", "none"]);
+    expect(fastWeek([a, b], at(11, 13), undefined, 3).map((d) => d.state)).toEqual(["none", "reached", "reached"]);
+  });
+  it("keeps the days in a row while a scheduled fast is under way", () => {
+    const S7 = { ...S, days: [0, 1, 2, 3, 4, 5, 6] };
+    const a = fast("a", at(9, 20), at(10, 12)), b = fast("b", at(10, 20), at(11, 12));
+    // 10:00 on the 12th: the 11th's window (20:00 to 12:00) isn't over, logged and running or not logged at all
+    expect(fastStreak([a, b, fast("c", at(11, 20), null)], at(12, 10), S7)).toBe(2);
+    expect(fastStreak([a, b], at(12, 10), S7)).toBe(2);
+    // a fast started late and still running past its window keeps its day open too
+    expect(fastStreak([a, b, fast("c", at(11, 23), null)], at(12, 14), S7)).toBe(2);
+    // once the window is over with no fast that reached it, the run is broken
+    expect(fastStreak([a, b], at(12, 13), S7)).toBe(0);
   });
   it("splits hours fasted by day and averages the fasts of the period", () => {
     const fs = [fast("a", at(11, 20), at(12, 12), 16, { hunger: 4, energy: 2 }), fast("b", at(12, 13), at(12, 15), 16, { hunger: 2 })];
