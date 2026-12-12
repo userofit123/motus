@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { estimate, routineTime, setSeconds, usualDuration, CHANGEOVER_S, liftedKg, trackingFrom, trackingParts, trackingLabel, weightKindsFor, refitSet, newSetFor, progresses, TRACKINGS, COUNTED_BY, usesWeight, usesReps, usesDuration, usesDistance, restAfterSet, planSetRest, withMissedSetRest, isStretch, weekStartOf, weekdayOrder, statsPeriod, sameSpanBefore } from "./training";
+import { estimate, routineTime, setSeconds, usualDuration, CHANGEOVER_S, liftedKg, trackingFrom, trackingParts, trackingLabel, weightKindsFor, refitSet, newSetFor, progresses, TRACKINGS, COUNTED_BY, usesWeight, usesReps, usesDuration, usesDistance, restAfterSet, planSetRest, withMissedSetRest, restToKeep, isStretch, weekStartOf, weekdayOrder, statsPeriod, sameSpanBefore } from "./training";
 import { restDefaultsOf, withDefaults } from "./settings";
 import { TEMPLATES } from "./templates";
 
@@ -216,5 +216,23 @@ describe("missed set rest", () => {
   it("doesn't count reps not filled in yet as a miss: Done takes the target", () => {
     expect(withMissedSetRest(90, { reps: null, targetReps: 8 })).toBe(90);
     expect(withMissedSetRest(90, { reps: 6, targetReps: null })).toBe(90);
+  });
+});
+
+describe("rest to keep", () => {
+  // M-305: after a missed set the rest starts 30 s longer; that is the app's extra, not a change to offer to keep
+  it("offers nothing for a rest as planned, the missed-set extra included", () => {
+    const planned = withMissedSetRest(120, { reps: 6, targetReps: 8 });
+    expect(restToKeep(planned, planned, planned - 120)).toBeNull();
+    expect(restToKeep(90, 90, 0)).toBeNull();
+  });
+  it("offers the rest as the person changed it", () => {
+    expect(restToKeep(120, 90, 0)).toBe(120);
+    expect(restToKeep(75, 90, 0)).toBe(75);
+  });
+  it("keeps the change without the missed-set extra, so it isn't added to every rest after", () => {
+    // planned 1:30 + 30 s after a miss = 2:00, the person adds 15 s: 1:45 between sets from now on
+    expect(restToKeep(135, 120, 30)).toBe(105);
+    expect(restToKeep(20, 120, 30)).toBe(0);
   });
 });

@@ -1,7 +1,7 @@
 // The running workout, as one shared object: a local copy that every change updates at once (so typing and ticking never
 // wait for the network), with each change sent to the server (or kept for later when offline).
 import { computed, effectScope, nextTick, reactive, ref, watch } from "vue";
-import { planSetRest, withMissedSetRest, restDefaultsOf, exerciseComplete, nextSet, dropWeightKg, toKg, type Workout, type WorkoutExercise, type WorkoutSet, type WorkoutPrefs } from "@motus/shared";
+import { planSetRest, withMissedSetRest, restToKeep, restDefaultsOf, exerciseComplete, nextSet, dropWeightKg, toKg, type Workout, type WorkoutExercise, type WorkoutSet, type WorkoutPrefs } from "@motus/shared";
 import { useActive, useSettings } from "../api/queries";
 import { send, endedHere, markEnded, waiting } from "../api/outbox";
 import { api } from "../api/client";
@@ -24,6 +24,8 @@ let goNew: { workoutId: string; had: Set<string> } | null = null;
 let wired = false;
 let actionsWired = false;
 let restWired = false;
+// what the rest running was last seen to come to (the watch in useWorkout), for the set it follows
+let restWas: { setId: string; secs: number } | null = null;
 // The set this rest follows is already done, so saving the rest leaves its own planned value as it was: without this the
 // offer stayed up after being tapped. What was saved (set and length), so the offer hides until the rest changes again;
 // one for the app, as the rest is (every screen's copy of useWorkout sees the same)
@@ -159,11 +161,13 @@ export function useWorkout() {
     const nx = state.w!.exercises[state.w!.exercises.indexOf(e) + 1];
     if (e.superset && nx?.superset === e.superset) secs = 0;
     // a set short of its target rests longer, but only a rest there is: inside a left and right round, before a drop
-    // set or in a superset the 0 stays, as the bottom bar says (withMissedSetRest)
-    if (settings.value.features.adaptiveRest) secs = withMissedSetRest(secs, s);
+    // set or in a superset the 0 stays, as the bottom bar says (withMissedSetRest). `extra`: that part, so offering to
+    // keep the rest leaves it out (restToKeep)
+    const extra = settings.value.features.adaptiveRest ? withMissedSetRest(secs, s) - secs : 0;
+    secs += extra;
     // no rest before a drop set comes from the server's plan (restPlannedS), which it plans again when a set becomes or
     // stops being a drop set or a drop set is added, so a rest of the set's own or the routine set's own rest stays
-    return { secs, last };
+    return { secs, last, extra };
   }
   /** What comes after set `si`: `next` as the rest timer shows it ("Set 3 · Bench Press · 80 kg × 8"), `say` as the
    *  voice cue speaks it ("Bench Press, set 3, 8 reps at 80 kilos"; a new exercise starts "Next: "). */
@@ -355,27 +359,30 @@ export function useWorkout() {
   // drop set or set to failure the rest after that kind of set (`kind`), else the rest between sets; `inRoutine` when it
   // goes to the routine (a kind's rest otherwise goes to Settings, for every exercise). Any set: the rest after a
   // warm-up is as much yours to keep as one after a working set (M-113).
+  // The change is measured against what the rest started at (restFor, as the rest running follows it below), not the
+  // set's planned rest: the 30 s added after a missed set is the app's, and counted as the person's it asked to keep
+  // 30 s more after every missed set (M-305). `plannedS` and `keepS` leave that extra out, so the offer reads as the
+  // rest it keeps.
   const restKeeps = computed(() => {
     const f = rest.setId ? restSet() : null; if (!f) return null;
-    const after = f.e.sets.indexOf(f.s) === f.e.sets.length - 1;
+    const i = f.e.sets.indexOf(f.s), after = i === f.e.sets.length - 1;
     const kind = !after && f.s.kind !== "normal" ? (f.s.kind as Exclude<WorkoutSet["kind"], "normal">) : null;
-    return { e: f.e, s: f.s, after, kind, inRoutine: !!state.w?.routineId && !!f.e.routineExerciseId && !f.e.swapped };
+    const { secs, extra } = restFor(f.e, i);
+    return { e: f.e, s: f.s, after, kind, inRoutine: !!state.w?.routineId && !!f.e.routineExerciseId && !f.e.swapped,
+      plannedS: secs - extra, keepS: restToKeep(rest.totalS, secs, extra) };
   });
-  const restChanged = computed(() => { const k = restKeeps.value; return !!k && keptRest.value !== restKey() && Math.abs(rest.totalS - (k.s.restPlannedS ?? rest.totalS)) >= 1; });
-  // what this rest was planned at, so the offer can say what was changed
-  const restPlannedNow = computed(() => { const f = rest.setId ? restSet() : null; return f?.s.restPlannedS ?? null; });
+  const restChanged = computed(() => { const k = restKeeps.value; return k?.keepS != null && keptRest.value !== restKey(); });
   // A rest running after a set follows what that set's rest now comes to: the set made a warm-up, the exercise given a
   // new rest, reps changed with "longer rest after a missed target". By the difference, so a -15 / +15 already pressed
   // stays. Once for the app (the first copy to get here, as with the notification buttons).
   if (!restWired) {
     restWired = true;
-    let was: { setId: string; secs: number } | null = null;
     watch(() => {
       const f = rest.setId ? restSet() : null;
       return f ? { setId: f.s.id, secs: restFor(f.e, f.e.sets.indexOf(f.s)).secs } : null;
     }, (now) => {
-      if (now && was?.setId === now.setId && now.secs !== was.secs && restActive()) adjustRest(now.secs - was.secs);
-      was = now;
+      if (now && restWas?.setId === now.setId && now.secs !== restWas.secs && restActive()) adjustRest(now.secs - restWas.secs);
+      restWas = now;
     }, { immediate: true });
   }
   /** Makes the rest running now this exercise's rest from now on: for the sets still to do here, and (`keep`) where the
@@ -383,9 +390,9 @@ export function useWorkout() {
    * server picks, sent through the outbox like any change). After the last set it is the rest after the exercise.
    * Returns what was saved, for the confirmation: the exercise is the one the rest follows, not the one on screen. */
   function keepRest(): { secs: number; after: boolean; kind: string | null; inRoutine: boolean } | null {
-    const k = restKeeps.value; if (!k) return null;
+    const k = restKeeps.value; if (k?.keepS == null) return null;
     const { e, after, kind, inRoutine } = k;
-    const secs = rest.totalS;
+    const secs = k.keepS;
     // the routine sets' own rests it covers give way to it, as the server does (replanRests), so the screen agrees at once
     const covers = (i: number) => (after ? i === e.sets.length - 1 : i < e.sets.length - 1 && e.sets[i]!.kind === (kind ?? "normal"));
     const dropOwn = () => { if (e.routineSetRests) e.routineSetRests = e.routineSetRests.map((x, i) => (covers(i) ? null : x)); };
@@ -398,6 +405,9 @@ export function useWorkout() {
       void patchExercise(e, { ...(after ? { restAfterS: secs } : { restS: secs }), keep: true });
       for (const x of e.sets) if (!x.done) x.restPlannedS = null;
     }
+    // the rest running is the one kept: already that long, so it doesn't follow the new rest (its set's rest, with no
+    // planned rest of its own, now comes to it too), else it grew by the change once more and asked to be kept again
+    restWas = { setId: k.s.id, secs: restFor(e, e.sets.indexOf(k.s)).secs };
     keptRest.value = restKey();
     return { secs, after, kind, inRoutine };
   }
@@ -415,7 +425,7 @@ export function useWorkout() {
     if (!p) state.w!.pausedS = (state.w!.pausedS ?? 0) + Math.max(0, Math.round((Date.now() - new Date(state.w!.pauseStartedAt!).getTime()) / 1000));
     patchWorkout({ pause: p, pauseStartedAt: p ? new Date().toISOString() : null });
   }
-  return { state, prefs, settings, fmt, incKg, ex, activate, restChanged, restKeeps, restPlannedNow, keptRest, keepRest, skipExercise, tick, editSet, addSet, addPair, addDrop, removeSet, setStatus, reorder, patchExercise, addExercises, removeExercise, patchWorkout, togglePause, restFor, call, active };
+  return { state, prefs, settings, fmt, incKg, ex, activate, restChanged, restKeeps, keptRest, keepRest, skipExercise, tick, editSet, addSet, addPair, addDrop, removeSet, setStatus, reorder, patchExercise, addExercises, removeExercise, patchWorkout, togglePause, restFor, call, active };
 }
 
 /**

@@ -136,8 +136,8 @@ function goOn() {
       </div>
       <div v-if="saved" class="ab-saved" role="status"><span class="ab-sv"><Icon name="check" :size="14" />Saved</span><span class="ab-why">{{ saved }}</span></div>
       <button v-else-if="W.restChanged.value" class="qb ab-keep" @click="keep">
-        <span class="ab-why">This rest was planned at {{ clock(W.restPlannedNow.value ?? 0) }}, now {{ clock(rest.totalS) }}</span>
-        <span class="ab-act">Use {{ clock(rest.totalS) }} {{ offerFor(W.restKeeps.value) }}</span>
+        <span class="ab-why">This rest was planned at {{ clock(W.restKeeps.value!.plannedS) }}, now {{ clock(W.restKeeps.value!.keepS!) }}</span>
+        <span class="ab-act">Use {{ clock(W.restKeeps.value!.keepS!) }} {{ offerFor(W.restKeeps.value) }}</span>
       </button>
       <div v-if="rest.done" class="ab-row ab-on">
         <button class="btn ab-go" @click="goOn">{{ nextIsEx ? "Next exercise" : "Next set" }}<Icon name="right" :size="18" /></button>

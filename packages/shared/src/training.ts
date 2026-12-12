@@ -139,6 +139,20 @@ export function sideRounds(sets: SidedSet[]): boolean[] {
 }
 /** Whether set `j` opens a left and right round with the next one (sideRounds). */
 export const opensSideRound = (sets: SidedSet[], j: number) => sideRounds(sets)[j] ?? false;
+/** An exercise's sets as every routine screen counts them: `n` working sets by rounds (a left and right round is one
+ * set, as the badges number them; drops belong to their set), `warm` warm-ups apart, and how many of the rounds are
+ * for one side: "3 sets · left and right", or "4 sets · 1 on each side" in a mix. `sides`: the feature is on. */
+export function setRounds(sets: SidedSet[], sides: boolean): { n: number; warm: number; sides: string } {
+  const second = sides ? sideRounds(sets) : [];
+  let n = 0, warm = 0, sided = 0;
+  sets.forEach((x, i) => {
+    if (x.kind === "warmup") warm++;
+    if (x.kind === "warmup" || x.kind === "drop" || second[i - 1]) return;
+    n++;
+    if (sides && x.side) sided++;
+  });
+  return { n, warm, sides: !sided ? "" : sided === n ? "left and right" : `${sided} on each side` };
+}
 /** Which left and right rounds read as one split set, so every list of sets joins their two badges with a bar: for each
  * set, whether it opens one. A round (sideRounds: neighbouring left and right of the same kind, no drops) whose first side
  * has no rest after it (`restAfter`, the screen's own rest rule: the workout's rest, the stored plan, the routine's plan).
@@ -194,6 +208,14 @@ export function planSetRest(sets: SidedSet[], i: number, x: SetRestInputs, d: Re
 export const MISSED_SET_EXTRA_S = 30;
 export function withMissedSetRest(secs: number, s: { reps?: number | null; targetReps?: number | null }): number {
   return secs > 0 && s.reps != null && s.targetReps != null && s.reps < s.targetReps ? secs + MISSED_SET_EXTRA_S : secs;
+}
+/** What the rest running now offers to keep from now on, or null when there is nothing to offer: only a change the
+ * person made (-15 / +15, the notification's +30) counts. `plannedS` is what the rest started at and `extraS` the
+ * part of it that is the missed-set extra above: the app's own, so it never counts as a change and is never kept,
+ * else every rest after a missed set asks to keep 30 s more and keeping one bakes the extra into every rest after
+ * (M-305). */
+export function restToKeep(totalS: number, plannedS: number, extraS: number): number | null {
+  return Math.abs(totalS - plannedS) < 1 ? null : Math.max(0, totalS - extraS);
 }
 
 /** A drop set's starting weight: about 20% lighter than the set before it, on a weight a gym has (2.5 kg or 5 lb steps). */
