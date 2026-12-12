@@ -32,6 +32,8 @@ describe("goalAutoTitle", () => {
       activity_minutes: goalAutoTitle(goal("activity_minutes", { target: 30, period: "day", scopeId: "walk" }), { name: "Walk" }),
       steps_avg: goalAutoTitle(goal("steps_avg", { target: 10000, period: "day" })),
       sleep_h: goalAutoTitle(goal("sleep_h", { target: 7 })),
+      fasts: goalAutoTitle(goal("fasts", { target: 5 })),
+      fasting_h: goalAutoTitle(goal("fasting_h", { target: 80 })),
       body_weight: goalAutoTitle(goal("body_weight", { target: 75, comparator: "<=" })),
       body_metric: goalAutoTitle(goal("body_metric", { target: 38, scopeId: "arm_l" })),
     };
@@ -57,6 +59,8 @@ describe("goalAutoTitle", () => {
       activity_minutes: "Walk 30 min a day",
       steps_avg: "10,000 steps a day",
       sleep_h: "Average 7h of sleep a night",
+      fasts: "Fast 5 times a week",
+      fasting_h: "Fast 80 h a week",
       body_weight: "Body weight down to 75 kg",
       body_metric: "Upper arm (left) up to 38 cm",
     });
