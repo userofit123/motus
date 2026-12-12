@@ -1,7 +1,7 @@
 # M-301 Fasting tracker: plan
 
-Owner's ask (2026-12-12): a full fasting tracker, not an activity. Goal options; preset windows (16:8, "4x4" and the
-other common ones) plus custom; science-based information like the rest of the app; heart tracking through the fast;
+Owner's ask (2026-12-12): a full fasting tracker, not an activity. Goal options; preset windows (16:8 and the
+other common, science-backed ones) plus custom; science-based information like the rest of the app; heart tracking through the fast;
 a "Fasted" row in the day's timeline graph; a page per fast with its statistics; home screen widgets (tracking, goals,
 start and stop); "Start fasting" in the quick (+) menu.
 
@@ -10,13 +10,10 @@ on and absent everywhere while off (PLAN.md §10.0). A fast is nutrition, never 
 an activity, active minutes, training load or an activity/health score. Every write calls `ctx.changed("fast")`
 (topics `fasts`, `goals`, `home`; later slices add `calendar`, `stats` as they show fasts there).
 
-Interpretation of "4x4": no common fasting window is called 4:4 (4 h without food is an ordinary gap between meals).
-Taken as 20:4 (fast 20 h, eat within 4 h, the "Warrior" window); asked in the note to the owner.
-
 ## Slice 1: data, feature, presets, timer, goals (built in round 1)
 - Table `fasts` (migration 056): id, user_id, started_at, ended_at (null while running), target_h (1-72), plan.
   RLS policy `own`, sync trigger, in `SYNCED` (sync/tables.ts) and in backups (data.ts, BACKUP_SCHEMA 56).
-- Presets in `packages/shared/src/fasting.ts`: 12:12, 14:10, 16:8, 18:6, 20:4 (Warrior), OMAD (23 h), 36 h, Custom
+- Presets in `packages/shared/src/fasting.ts`: 12:12, 14:10, 16:8, 18:6, 20:4, OMAD (23 h), 36 h, Custom
   (1-72 h). Longer fasts are left out on purpose: beyond 72 h needs medical supervision.
 - Engine `modules/fasts.ts`: GET /fasts, POST /fasts (start; one at a time; may start earlier, never in the future),
   PUT /fasts/:id (end, fix times, change window); fasts never overlap (400 "This overlaps another fast"), DELETE /fasts/:id.
@@ -80,3 +77,56 @@ and every 30 minutes. Limits: a fast started on another device shows once Motus 
 open the app rather than acting in the background. Next: build in CI (`assembleDebug`), place each widget on a phone,
 light and dark, idle and running, and check Start/End from a closed app.
 Widget colours are fixed to the default theme (they don't follow the chosen accent): a possible follow-up.
+
+## Round 2 proposal (owner to choose; nothing here is built)
+Owner's questions (2026-12-12 15:47): is it only a timer? stats during and after? past logs? a one-time timer or a
+lifestyle schedule that always shows time left to fast / to eat, with auto-start and auto-end?
+
+What Motus has today: a one-time timer per fast (started from Fasting, the + menu, More, the Home card or a widget,
+in the last window used), with the ring, time so far, % of target and end time while it runs; per-fast page
+(length, target, % reached, eating window that followed, heart rate during the fast, nights inside it with resting HR
+and HRV); week tiles (fasts, hours, longest) and the full list of past fasts; fasting goals with weekly/monthly
+streaks; the "Fasted" row in the day timeline; the Learn lesson with sources. Not there: a schedule, an eating-window
+countdown outside the per-fast page, reminders, a streak or week view on the Fasting page, trends over weeks, notes,
+a link to body weight.
+
+What dedicated fasting apps offer (checked 2026-12-12; app store listings and review sites, so marketing claims):
+- Zero: timer with "fasting stages", reminders for when to eat and when to start the next fast, stats and a mood
+  journal (paid). https://apps.apple.com/app/id1168348542 , archived zerofasting.com 2021.
+- Life Fasting: had a fasting schedule; it has shut down, and its users looking for a replacement name the schedule
+  as what they miss. https://apps.apple.com/us/app/16-8-fast-tracker-fastminder/id1526749985 (reviews).
+- Fastic: timer plus food scanner, calorie and water tracking, steps, a "Fastic Score", challenges and badges.
+  https://ro.co/health-guide/intermittent-fasting-apps
+- Simple: quick start/stop, habit framing, coaching content. https://apps.apple.com/us/app/id6739862459
+- Across them (2026 comparison): timers, many protocols, streaks, education.
+  https://nutrola.app/en/blog/fasting-app-comparison-chart-2026
+
+Evidence check (from the lesson's sources): the hour you switch toward fat varies from 12 to 36 h (de Cabo & Mattson
+2019), so hour-by-hour "stages" (ketosis at 12 h, autophagy at 16 h, "fat burning zone") are not measured in people
+and would be presented as facts they aren't: left out. Weight is what the trials measured, so a weight link is
+grounded. Hunger went up with one meal a day (Stote 2007), so a hunger note is useful for the person to judge their
+own window. 5:2 is a weekly pattern of low-calorie days, not a timed fast: left out.
+
+Recommended, lean set (each its own choice; sizes S < M < L):
+1. Schedule (M): in Fasting, "Fast on a schedule": a window and the daily start time (and which days). Fasting, the
+   Home card and the widgets then always show where you are: "Fasting - 5 h 12 min left" or "Eating - 2 h 40 min
+   left, next fast at 20:00". Starting and ending stay one tap; the schedule sets the default times. Off by default.
+2. Auto-start and auto-end (S, needs 1): a fast is logged from the scheduled start and ended at the scheduled end
+   unless you skip it or end it yourself; a skipped day is kept as skipped, not as a failed fast. Off by default,
+   since a late snack would make an automatic fast untrue.
+3. Reminders (S): Android notifications, using the planned-workout reminders the app already has: "Eating window
+   closes in 30 min", "Your 16 h fast is done". Settings > Notifications, off by default.
+4. Eating-window countdown without a schedule (S): after a fast ends, Fasting and the Home card show "Eating
+   window - 7 h 20 min left" from the window's eating hours, instead of only the per-fast page.
+5. Week strip and streak (S): on Fasting, the last 7 days as dots (reached / short / none) and "5 days in a row".
+   Reuses the streak logic the steps insights have.
+6. Trends (S-M): on Fasting, a bar chart of hours fasted per day for the last 4 weeks, the average length and
+   how often fasts reached their length; reuses BarChart.
+7. Hunger and note per fast (S-M): when ending a fast, optional hunger and energy (1-5) and a short note, shown on
+   the fast's page and averaged in 6. New columns, synced.
+8. Body weight beside fasting (S): on Fasting, the weight trend since your first fast (from Body). Shown only when
+   you log weight.
+
+Left out on purpose: hour-by-hour body "stages", food and calorie scanning, water tracking, scores, challenges,
+badges and coaching (other features or hype, PLAN.md §10.0).
+Suggested lean set: 1, 3, 4, 5 (and 2 if you want it hands-off).

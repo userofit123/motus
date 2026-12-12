@@ -11,7 +11,7 @@ export const FAST_PLANS: FastPlan[] = [
   { id: "14:10", name: "14:10", hours: 14, hint: "14 h fast, 10 h to eat" },
   { id: "16:8", name: "16:8", hours: 16, hint: "16 h fast, 8 h to eat" },
   { id: "18:6", name: "18:6", hours: 18, hint: "18 h fast, 6 h to eat" },
-  { id: "20:4", name: "20:4", hours: 20, hint: "Warrior diet, 4 h to eat" },
+  { id: "20:4", name: "20:4", hours: 20, hint: "20 h fast, 4 h to eat" },
   { id: "omad", name: "OMAD", hours: 23, hint: "One meal a day, 23 h fast" },
   { id: "36h", name: "36 h", hours: 36, hint: "A whole day and two nights" },
 ];
