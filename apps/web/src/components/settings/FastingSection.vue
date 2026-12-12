@@ -4,7 +4,7 @@
 // The Fasting page is where fasts are started, ended and looked back on; its header opens this section.
 import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import { FAST_PLAN_OPTS, FAST_PLANS, CUSTOM_FAST, FAST_MIN_H, FAST_MAX_H, fastPlanName } from "@motus/shared";
+import { FAST_PLAN_OPTS, FAST_PLANS, CUSTOM_FAST, FAST_MIN_H, FAST_MAX_H, fastPlanName, fastWindowRange } from "@motus/shared";
 import { useSettings, saveSettings } from "../../api/queries";
 import { useFmt } from "../../core/format";
 import { featurePatch } from "../../core/workoutPrefs";
@@ -31,12 +31,13 @@ const win = computed({
 });
 const sched = computed(() => s.value.fastSchedule);
 
-// "16:8 from 20:00 · Every day · Starts and ends by itself"
+// "16:8 · Fast 22:00 - 14:00 · Eat 14:00 - 22:00 · Every day · Starts and ends by itself"
 const scheduling = ref(false);
 const schedText = computed(() => {
   const c = sched.value;
   if (!c.on) return "Off. Fast at the same time on the days you pick, and see how long is left to fast or eat.";
-  return `${fastPlanName(c.plan, c.targetH)} from ${fmt.value.time(new Date(`2000-01-01T${c.start}`).toISOString())} · ${fastDaysText(fmt.value, c.days, s.value.firstDay)} · ${c.auto ? "Starts and ends by itself" : "You start and end each fast"}`;
+  const w = fastWindowRange(c, (hm) => fmt.value.time(new Date(`2000-01-01T${hm}`).toISOString()));
+  return `${fastPlanName(c.plan, c.targetH)} · Fast ${w.fast} · Eat ${w.eat} · ${fastDaysText(fmt.value, c.days, s.value.firstDay)} · ${c.auto ? "Starts and ends by itself" : "You start and end each fast"}`;
 });
 </script>
 

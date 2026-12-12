@@ -40,7 +40,7 @@ import CalendarDay, { calendarDays } from "../components/CalendarDay.vue";
 import SuggestionRow from "../components/home/SuggestionRow.vue";
 import StageBar from "../components/stats/StageBar.vue";
 import { adviceWord, useDevice } from "../native/health";
-import { fastWhen as fastWhenAt, useFastActions, useFastClock } from "../core/fasting";
+import { fastWhen as fastWhenAt, nextFastParts, useFastActions, useFastClock } from "../core/fasting";
 
 const router = useRouter();
 const home = useHome();
@@ -718,7 +718,7 @@ await loaded(home, ach, avail, hDay, ready, nightsQ, dailyQ, todayCal);
           <div v-else-if="fastSt" class="row">
             <Ring :pct="Math.min(1, (fastNow - fastSt.from) / (fastSt.until - fastSt.from))" :size="40" />
             <div class="grow" style="min-width:0"><div class="big">{{ fmt.dur(Math.max(0, Math.round((fastSt.until - fastNow) / 1000)), true) }}<small>{{ fastSt.kind === "fast" ? "left to fast" : "left to eat" }}</small></div>
-              <div class="tiny ellipsis">{{ fastSt.kind === "fast" ? `Fasting since ${fastWhenAt(fmt, fastSt.from, fastNow)}` : fastSt.scheduled ? `Next fast at ${fastWhenAt(fmt, fastSt.until, fastNow)}` : `Eating window closes ${fastWhenAt(fmt, fastSt.until, fastNow)}` }}</div></div>
+              <div class="tiny ellipsis">{{ fastSt.kind === "fast" ? `Fasting since ${fastWhenAt(fmt, fastSt.from, fastNow)}` : fastSt.scheduled ? nextFastParts(fmt, fastSt.until, s.fastSchedule.targetH, fastNow).join(", ") : `Eating window closes ${fastWhenAt(fmt, fastSt.until, fastNow)}` }}</div></div>
             <button class="btn s o keep over" :disabled="fa.busy.value" @click="fa.startNext()">Start</button></div>
           <div v-else class="row">
             <Ring :pct="fa.last.value ? fastSeconds(fa.last.value) / (fa.last.value.targetH * 3600) : 0" :size="40" :done="!!fa.last.value && fastReached(fa.last.value)" />

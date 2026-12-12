@@ -34,6 +34,15 @@ export function cleanFastSchedule(v: unknown, now = Date.now()): FastSchedule {
   };
 }
 
+/** A schedule's window in words for a day: when to fast and when you may eat, e.g. { fast: "22:00 - 14:00", eat: "14:00 - 22:00" }.
+ *  `time` turns "HH:MM" into the person's clock (12 or 24 h). A window that crosses midnight just ends on the next day. */
+export function fastWindowRange(s: Pick<FastSchedule, "start" | "targetH">, time: (hhmm: string) => string): { fast: string; eat: string } {
+  const [hh = 0, mm = 0] = s.start.split(":").map(Number);
+  const end = (hh * 60 + mm + Math.round(s.targetH * 60)) % 1440;
+  const to = `${String(Math.floor(end / 60)).padStart(2, "0")}:${String(end % 60).padStart(2, "0")}`;
+  return { fast: `${time(s.start)} - ${time(to)}`, eat: `${time(to)} - ${time(s.start)}` };
+}
+
 const midnight = (ms: number) => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d; };
 
 /** The scheduled starts from `from` to `to` (ms), oldest first; `day` is the start's own day, as `skip` holds it. */

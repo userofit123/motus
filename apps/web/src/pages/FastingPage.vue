@@ -13,7 +13,7 @@
 // A fast is nutrition, not training: it shows here and in fasting goals, never in workouts, activities or their scores.
 import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import { nextFastWindow, fastPlanName, fastSeconds, fastReached, fastStatus, fastWeek, fastStreak, fastTrends, scheduledStarts, fromKg, type Fast } from "@motus/shared";
+import { nextFastWindow, fastPlanName, fastSeconds, fastReached, fastStatus, fastWeek, fastStreak, fastTrends, scheduledStarts, fastWindowRange, fromKg, type Fast } from "@motus/shared";
 import { useFasts, useSettings, useMe, useBody, useGoals, loaded, useChange } from "../api/queries";
 import { api } from "../api/client";
 import { confirm } from "../core/ask";
@@ -33,7 +33,7 @@ import BarChart from "../components/BarChart.vue";
 import LineChart from "../components/LineChart.vue";
 import LearnButton from "../components/learn/LearnButton.vue";
 import { localYmd } from "../core/format";
-import { FAST_TOPICS, feelRated, fastWhen, fastDaysText, useFastActions, useFastClock, setSkip, skipIfAuto } from "../core/fasting";
+import { FAST_TOPICS, feelRated, fastWhen, fastDaysText, nextFastParts, useFastActions, useFastClock, setSkip, skipIfAuto } from "../core/fasting";
 
 const router = useRouter();
 const s = useSettings(), me = useMe();
@@ -130,9 +130,14 @@ const goals = useGoals();
 const fastGoals = computed(() => (goals.data.value ?? []).filter((g) => g.scope === "fasting"));
 const setup = computed(() => {
   const c = sched.value, w = nw.value, F = fmt.value, g0 = fastGoals.value[0];
+  const win = fastWindowRange(c, (hm) => F.time(new Date(`2000-01-01T${hm}`).toISOString()));
   return [
     { icon: "clock", label: "Window", value: `${fastPlanName(w.plan, w.targetH)}${w.from === "last" ? " · last used" : w.from === "default" ? " · default" : ""}` },
-    { icon: "calendar", label: "Schedule", value: c.on ? `${F.time(new Date(`2000-01-01T${c.start}`).toISOString())} · ${fastDaysText(F, c.days, s.value.firstDay)}` : "Off", wide: c.on && c.days.length < 7 },
+    ...(c.on ? [
+      { icon: "clock", label: "Fast", value: win.fast, wide: true },
+      { icon: "timer", label: "Eat", value: win.eat, wide: true },
+      { icon: "calendar", label: "Days", value: fastDaysText(F, c.days, s.value.firstDay), wide: true },
+    ] : [{ icon: "calendar", label: "Schedule", value: "Off" }]),
     ...(c.on ? [{ icon: "play", label: "Starts and ends", value: c.auto ? "By itself" : "When you tap" }] : []),
     { icon: "bell", label: "Reminders", value: s.value.notifications.fasting ? "On" : "Off" },
     { icon: "target", label: fastGoals.value.length > 1 ? "Goals" : "Goal", value: g0 ? `${g0.title}${fastGoals.value.length > 1 ? ` · ${fastGoals.value.length - 1} more` : ""}` : "None" },
@@ -200,7 +205,7 @@ await loaded(fasts);
     <div v-if="!running && status" class="card fa-st">
       <Ring :pct="stPct" :size="56" :stroke="6" />
       <div class="grow fa-l"><div class="lbl">{{ status.kind === "fast" ? "Fasting" : "Eating window" }}</div><div class="fa-big num">{{ stLeft }}<small>left</small></div>
-        <DotLine class="tiny" :parts="status.kind === 'fast' ? [`Scheduled ${when(new Date(status.from).toISOString())} - ${when(new Date(status.until).toISOString())}`] : status.scheduled ? [`Next fast at ${when(new Date(status.until).toISOString())}`] : [`Closes ${when(new Date(status.until).toISOString())}`, `A ${fmt.num(last?.targetH ?? 16, 1)} h fast leaves ${fmt.num(24 - (last?.targetH ?? 16), 1)} h to eat`]" /></div>
+        <DotLine class="tiny" :parts="status.kind === 'fast' ? [`Scheduled ${when(new Date(status.from).toISOString())} - ${when(new Date(status.until).toISOString())}`] : status.scheduled ? nextFastParts(fmt, status.until, sched.targetH) : [`Closes ${when(new Date(status.until).toISOString())}`, `A ${fmt.num(last?.targetH ?? 16, 1)} h fast leaves ${fmt.num(24 - (last?.targetH ?? 16), 1)} h to eat`]" /></div>
     </div>
 
     <div v-if="!running" class="card">

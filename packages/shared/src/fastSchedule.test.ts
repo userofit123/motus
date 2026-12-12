@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FAST_SCHEDULE_DEFAULT, cleanFastSchedule, scheduledStarts, fastStatus, fastAutoStep, fastWeek, fastStreak, fastTrends, fastPeriod, type FastSchedule } from "./fastSchedule";
+import { FAST_SCHEDULE_DEFAULT, fastWindowRange, cleanFastSchedule, scheduledStarts, fastStatus, fastAutoStep, fastWeek, fastStreak, fastTrends, fastPeriod, type FastSchedule } from "./fastSchedule";
 import { cleanFastWindow, nextFastWindow, type Fast } from "./fasting";
 
 // times on the device's own clock: 12 Dec 2026 is a Saturday
@@ -138,5 +138,18 @@ describe("fasting over a stats period", () => {
   it("is empty with no fasts, and all time starts at the first fast", () => {
     expect(fastPeriod([], null, null, at(12, 9))).toMatchObject({ count: 0, totalH: 0, avgH: null, longest: null, bestRun: 0, each: [] });
     expect(fastPeriod(fs, null, null, at(12, 9))).toMatchObject({ count: 5, bestRun: 2 });
+  });
+});
+
+describe("a schedule's window in words", () => {
+  const t24 = (h: string) => h;
+  it("gives the fast and the eating hours, across midnight too", () => {
+    expect(fastWindowRange({ start: "22:00", targetH: 16 }, t24)).toEqual({ fast: "22:00 - 14:00", eat: "14:00 - 22:00" });
+    expect(fastWindowRange({ start: "08:00", targetH: 12 }, t24)).toEqual({ fast: "08:00 - 20:00", eat: "20:00 - 08:00" });
+    expect(fastWindowRange({ start: "20:30", targetH: 13.5 }, t24)).toEqual({ fast: "20:30 - 10:00", eat: "10:00 - 20:30" });
+  });
+  it("uses the person's clock", () => {
+    const t12 = (h: string) => { const n = Number(h.slice(0, 2)); return `${n % 12 || 12}:${h.slice(3)} ${n < 12 ? "AM" : "PM"}`; };
+    expect(fastWindowRange({ start: "22:00", targetH: 16 }, t12)).toEqual({ fast: "10:00 PM - 2:00 PM", eat: "2:00 PM - 10:00 PM" });
   });
 });

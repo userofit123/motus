@@ -96,6 +96,10 @@ export const fastWhen = (fmt: ReturnType<typeof useFmt>["value"], ms: number, no
   return d.toDateString() === new Date(now).toDateString() ? t : `${fmt.date(d, { weekday: "short" })} ${t}`;
 };
 
+/** "Next fast 22:00" and "until 14:00" (with the day when it ends on another): for the Fasting page and Home */
+export const nextFastParts = (fmt: ReturnType<typeof useFmt>["value"], start: number, targetH: number, now = Date.now()) =>
+  [`Next fast ${fastWhen(fmt, start, now)}`, `until ${fastWhen(fmt, start + targetH * 3600000, now)}`];
+
 /** The fast to ask "How did you feel?" about (shown by Overlays): see useFastFeelStep. */
 export const feelFor = ref<Fast | null>(null);
 // when the newest fast asked about ended (or, before any, when this device first looked): kept on the device
