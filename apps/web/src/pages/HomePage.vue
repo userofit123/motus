@@ -4,7 +4,7 @@
 // (no reminder waiting, no goal due soon, no program running) stays away until it has; feature blocks need their feature.
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
-import { num, percentChange, weekStartDate, orderGoals, dismissalPatch, HOME_BLOCKS, GLANCE_RINGS, ageOf, stepsTarget, sleepRange, fastPlanName, fastSeconds, fastReached, fastProgress, fastStatus, nextFastWindow, fastPhaseNow, fastPhaseTimes, type Goal, type HomeData, type HomeSuggestion, type HomePlan, type HomeRecord, type HomeGroup, type HomeWeek, type ScoreKey, type GlanceRing } from "@motus/shared";
+import { num, percentChange, weekStartDate, orderGoals, dismissalPatch, HOME_BLOCKS, GLANCE_RINGS, ageOf, stepsTarget, sleepRange, fastPlanName, fastSeconds, fastReached, fastStatus, nextFastWindow, fastPhaseNow, fastPhaseTimes, type Goal, type HomeData, type HomeSuggestion, type HomePlan, type HomeRecord, type HomeGroup, type HomeWeek, type ScoreKey, type GlanceRing } from "@motus/shared";
 import { useCalendar, useHome, useSettings, saveSettings, useAchievements, useGoals, useHealthAvailable, useHealthDay, useReadiness, useHealthScores, useSleep, useDaily, useTypeName, loaded, type HealthAvailable, type ReadinessPart, type ReadinessBuilding } from "../api/queries";
 import { api } from "../api/client";
 import { invalidate, queryClient } from "../api/live";
@@ -27,6 +27,7 @@ import Menu from "../components/Menu.vue";
 import MuscleFig from "../components/MuscleFig.vue";
 import Sparkline from "../components/Sparkline.vue";
 import Ring from "../components/Ring.vue";
+import FastTimer from "../components/FastTimer.vue";
 import BodyMap from "../components/BodyMap.vue";
 import DailyLog from "../components/DailyLog.vue";
 import Sheet from "../components/Sheet.vue";
@@ -104,15 +105,13 @@ const fa = useFastActions();
 // schedule has closed, so it stops then)
 const fastNow = useFastClock((t) => !!fa.running.value || (fa.on.value && fastStatus(s.value.fastSchedule, fa.list.value, t) != null));
 const fastSt = computed(() => (fa.on.value ? fastStatus(s.value.fastSchedule, fa.list.value, fastNow.value) : null));
-// the running fast as its timer shows it: time left (or past its length), when it ends and when it started
-const fastP = computed(() => (fa.running.value ? fastProgress(fa.running.value, fastNow.value) : null));
-// its phases (M-313): the one it is in with the time in it and when the next starts, and the five as a small strip
+// the running fast's phases (M-313): the one it is in with the time in it, when the next starts, and the five as a small strip
 const fastPh = computed(() => {
   const f = fa.running.value;
   if (!f) return null;
   const n = fastPhaseNow(f, fastNow.value), F = fmt.value;
   return { times: fastPhaseTimes(fastSeconds(f, fastNow.value)),
-    lines: [`Current phase: ${n.phase.name}`, `Time in this phase: ${F.dur(n.inSec, true)}`, n.next ? `Next phase: ${n.next.name}, starts at ${fastWhenAt(F, n.nextAt!, fastNow.value)}` : "This is the last phase"] };
+    lines: [`Current phase: ${n.phase.name} · ${F.dur(n.inSec, true)}`, n.next ? `Next phase: ${n.next.name}, starts at ${fastWhenAt(F, n.nextAt!, fastNow.value)}` : "This is the last phase"] };
 });
 const fastWindow = computed(() => { const f = fa.running.value ?? nextFastWindow(s.value.fastSchedule, s.value.fastWindow, fa.last.value); return fastPlanName(f.plan, f.targetH); });
 // "14:05" today, "Tue 14:05" on another day (as the Fasting page)
@@ -715,15 +714,13 @@ await loaded(home, ach, avail, hDay, ready, nightsQ, dailyQ, todayCal);
           </div>
         </div>
 
-        <!-- fasting: the running fast's ring and time so far with End, or the last window with Start; opens the Fasting page -->
+        <!-- fasting: the running fast's timer (the Fasting page's, small) with End fast and its phases, or the window with Start;
+             opens the fast's page or the Fasting page -->
         <div v-else-if="id === 'fasting'" class="card hb sz-m click has-cover" :data-solo="solo.has(id) || undefined">
           <button class="cover" aria-label="Open Fasting" @click="go(fa.running.value ? `/fasting/${fa.running.value.id}` : '/fasting')" />
           <div class="ch"><span class="bi"><Icon name="clock" :size="15" /></span><span class="t grow">Fasting</span><span class="tiny">{{ fastWindow }}</span></div>
-          <div v-if="fa.running.value && fastP" class="row">
-            <Ring :pct="Math.min(1, fastP.pct)" :size="40" :done="fastP.reached" />
-            <div class="grow" style="min-width:0"><div class="big fbig">{{ fmt.dur(fastP.reached ? fastP.over : fastP.left, true) }}<small>{{ fastP.reached ? `past the ${fmt.num(fa.running.value.targetH, 1)} h target` : "left to fast" }}</small></div>
-              <div class="tiny ellipsis">{{ `${fastP.reached ? "Reached" : "Ends"} ${fastWhenAt(fmt, fastP.endsAt, fastNow)} · Started ${fastWhenAt(fmt, fastP.startedAt, fastNow)}` }}</div></div>
-            <button class="btn s o keep over" :disabled="fa.busy.value" @click="fa.end()">End</button></div>
+          <FastTimer v-if="fa.running.value" :fast="fa.running.value" :now="fastNow" small>
+            <button class="btn s o keep over" :disabled="fa.busy.value" @click="fa.end()">End fast</button></FastTimer>
           <div v-if="fastPh" class="fphs">
             <span class="fphs-s" aria-hidden="true"><span v-for="(t, i) in fastPh.times" :key="t.phase.id"><span :style="{ width: `${t.fill * 100}%` }" /></span></span>
             <div v-for="l in fastPh.lines" :key="l" class="tiny">{{ l }}</div></div>
