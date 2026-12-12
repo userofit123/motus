@@ -1,6 +1,6 @@
 // Routines (saved plans) and their folders: list, open, create (from scratch, from another routine, from a workout,
 // from a template), edit, duplicate, version history, and the pre-start preview.
-import { TEMPLATES, TRACKING_SQL, applyStructure, cleanProgression, planNext, progresses, progressionDefaultsOf, estimate, usualDuration, restAfterSet, isStretch, opensSideRound, restDefaultsOf, ymd, LIFTED_SQL, type RoutineItemLike, type RoutineSummary, type RoutineSnapshot, type RoutineSnapshotExercise, type RoutineVersionRow, type RoutineTrendPoint, type SetKind, type Tracking } from "@motus/shared";
+import { TEMPLATES, TRACKING_SQL, applyStructure, cleanProgression, planNext, progresses, progressionDefaultsOf, estimate, usualDuration, restAfterSet, isStretch, opensSideRound, setRounds, restDefaultsOf, ymd, LIFTED_SQL, type RoutineItemLike, type RoutineSummary, type RoutineSnapshot, type RoutineSnapshotExercise, type RoutineVersionRow, type RoutineTrendPoint, type SetKind, type Tracking } from "@motus/shared";
 import { SOURCE } from "@motus/exercise-data/meta";
 import type { Router, Ctx } from "../router";
 import type { Sql } from "../db";
@@ -45,11 +45,13 @@ export async function routineSummaries(q: Sql, userId: string, where = "r.delete
       sets: (e.sets as any[]).map((s, j) => ({ ...s, restS: restAfterSet({ setRestS: s.restS, kind: s.kind, nextKind: e.sets[j + 1]?.kind, sideRound: opensSideRound(e.sets, j), stretch: isStretch(e), byKindS: e.restByKind, exRestS: e.restS, isLastSet: j === e.sets.length - 1, exRestAfterS: e.restAfterS }, d) })),
     })));
     const muscles = [...new Set(exs.flatMap((e) => e.primary as string[]))];
+    // sets as the routine editor counts them, so the card and the editor agree
+    const counts = exs.map((e) => setRounds(e.sets, !!settings.features.unilateral));
     // helpers that are nobody's main muscle here, for the little body on the routine card
     const helpers = [...new Set(exs.flatMap((e) => (e.secondary ?? []) as string[]))].filter((m) => !muscles.includes(m));
     return {
       id: r.id, folderId: r.folder_id, name: r.name, description: r.description, color: r.color, pinned: r.pinned, archived: r.archived, position: r.position,
-      exerciseCount: exs.length, setCount: exs.reduce((a, e) => a + e.sets.length, 0), estimateS: est.totalS, usual: usualDuration((r.recent_s as number[]).map(Number)), muscles, helpers,
+      exerciseCount: exs.length, setCount: counts.reduce((a, x) => a + x.n, 0), warmupCount: counts.reduce((a, x) => a + x.warm, 0), estimateS: est.totalS, usual: usualDuration((r.recent_s as number[]).map(Number)), muscles, helpers,
       lastDoneAt: r.last_done_at, timesDone: Number(r.times_done), pendingReminders: Number(r.pending_reminders), exerciseNames: exs.map((e) => e.name),
     };
   });

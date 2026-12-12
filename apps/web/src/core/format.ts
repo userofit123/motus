@@ -1,6 +1,6 @@
 // Numbers, units and dates as the person likes them (Settings → Units & formats).
 import { computed } from "vue";
-import { fromKg, toKg, fromM, fromCm, toCm, num, clock, duration as dur, agoDays, ymd, usesWeight, usesReps, usesDuration, sideRounds, type Settings, type Tracking } from "@motus/shared";
+import { fromKg, toKg, fromM, fromCm, toCm, num, clock, duration as dur, agoDays, ymd, usesWeight, usesReps, usesDuration, sideRounds, setRounds, type Settings, type Tracking } from "@motus/shared";
 import { useSettings } from "../api/queries";
 
 export function useFmt() {
@@ -149,24 +149,12 @@ export function setNo(sets: SetLike[], j: number, sides = false) {
   }
   return n;
 }
-/** The working sets counted by rounds (a left and right round is one set, as setNo numbers them), and how many of
- * those rounds are for one side, said the same on the routine page and in the editor: "3 sets · left and right", or
- * "4 sets · 1 left and right" in a mix. `sides`: the feature is on. */
-export function setRounds(sets: SetLike[], sides: boolean): { n: number; sides: string } {
-  const second = sides ? sideRounds(sets) : [];
-  let n = 0, sided = 0;
-  sets.forEach((x, i) => {
-    if (x.kind === "warmup" || x.kind === "drop" || second[i - 1]) return;
-    n++;
-    if (sides && x.side) sided++;
-  });
-  return { n, sides: !sided ? "" : sided === n ? "left and right" : `${sided} on each side` };
-}
-/** "3 sets of 8 · 60 kg": an exercise's working sets in one line, counted by rounds (setRounds); the routine editor's
- *  folded cards and overview and the routine page's exercise cards, so both say the same */
+/** "3 sets of 8 + 2 warm-up · 60 kg": an exercise's sets in one line, counted by rounds (setRounds, as the editor's
+ *  header adds them up), warm-ups straight after so a cut-off line still shows them; the routine editor's folded cards
+ *  and overview and the routine page's exercise cards, so both say the same */
 export function setSummary(sets: any[], t: Tracking, f: { clock: (s: number) => string; w: (kg: number) => string; wu: string }, sides: boolean) {
-  const work = sets.filter((x: any) => x.kind !== "warmup" && x.kind !== "drop"), warm = sets.filter((x: any) => x.kind === "warmup").length;
-  const drops = sets.length - work.length - warm;
+  const work = sets.filter((x: any) => x.kind !== "warmup" && x.kind !== "drop");
+  const r = setRounds(sets, sides), drops = sets.length - work.length - r.warm;
   const same = (k: string) => work.length && work.every((x: any) => x[k] === work[0][k]);
   const reps = (x: any) => `${x.reps ?? "-"}`;
   // one entry per round: the second set of a left and right round joins its first ("10/8" when the sides differ)
@@ -176,7 +164,7 @@ export function setSummary(sets: any[], t: Tracking, f: { clock: (s: number) => 
     if (x.kind === "warmup" || x.kind === "drop") return;
     if (second[i - 1]) rounds[rounds.length - 1]!.push(x); else rounds.push([x]);
   });
-  const r = setRounds(sets, sides), n = `${r.n} set${r.n === 1 ? "" : "s"}`;
+  const n = `${r.n} set${r.n === 1 ? "" : "s"}`;
   // "5 sets of 8 per side": every set that counts is for one side; in a mix the part "2 left and right" says it
   const per = r.sides === "left and right" ? " per side" : "";
   let what = "";
@@ -185,7 +173,8 @@ export function setSummary(sets: any[], t: Tracking, f: { clock: (s: number) => 
   else what = n;
   const w = usesWeight(t) && same("weightKg") && work[0]?.weightKg != null ? ` · ${f.w(work[0].weightKg)} ${f.wu}` : "";
   const sd = r.sides && !per ? ` · ${r.sides}` : "";
-  return `${what}${per}${w}${sd}${warm ? ` · ${warm} warm-up set${warm === 1 ? "" : "s"}` : ""}${drops ? ` · ${drops} drop${drops === 1 ? "" : "s"}` : ""}`;
+  const head = [what + per, r.warm ? `${r.warm} warm-up` : ""].filter(Boolean).join(" + ");
+  return `${head}${w}${sd}${drops ? ` · ${drops} drop${drops === 1 ? "" : "s"}` : ""}`;
 }
 /** The bar joining a left and right round's badges (sideJoins), as classes on set j's badge cell: `sj-a` on the first side
  * (bar down from its badge), `sj-b` on the second (bar up to its badge), `sj-m` for a row between them (an own-rest row);

@@ -129,7 +129,9 @@ export interface RoutineSummary {
   archived: boolean;
   position: number;
   exerciseCount: number;
+  /** working sets counted as the routine editor counts them (setRounds), warm-ups apart in warmupCount */
   setCount: number;
+  warmupCount: number;
   /** how long the plan takes by the numbers */
   estimateS: number;
   /** how long it really takes: the average of its last few workouts (`of` of them), null before it's been done */

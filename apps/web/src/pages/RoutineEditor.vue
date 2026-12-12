@@ -8,7 +8,7 @@
 import { computed, nextTick, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { plannedRest as plannedRestOf, restForKind, restSummary } from "../core/plannedRest";
-import { usesWeight, usesReps, usesDuration, usesDistance, musclesWorked, estimate, dropWeightKg, restDefaultsOf, progressionOf, progressionDefaultsOf, oneSideOf, duration, muscleName, sideRounds, sideJoins, toM, fromM, muscleSets, muscleSetCount, refitSet, newSetFor, progresses, type Progression, type Tracking, type RoutineExercise } from "@motus/shared";
+import { usesWeight, usesReps, usesDuration, usesDistance, musclesWorked, estimate, dropWeightKg, restDefaultsOf, progressionOf, progressionDefaultsOf, oneSideOf, duration, muscleName, sideRounds, sideJoins, setRounds, toM, fromM, muscleSets, muscleSetCount, refitSet, newSetFor, progresses, type Progression, type Tracking, type RoutineExercise } from "@motus/shared";
 import { useRoutine, useRoutines, useFolders, useExercises, useSettings, useTemplates, usePrograms, loaded } from "../api/queries";
 import { api, mediaUrl } from "../api/client";
 import { invalidate } from "../api/live";
@@ -212,7 +212,12 @@ const restDefaults = computed(() => restDefaultsOf(s.value.workout));
 const withEx = (e: any) => (e.exercise ? e : { ...e, exercise: exOf(e) });
 const plannedRest = (e: any, x: any, j: number) => plannedRestOf(withEx(e), x, j, restDefaults.value);
 const est = computed(() => r.value ? estimate(r.value.exercises.map((e: any) => ({ sets: e.sets.map((x: any, j: number) => ({ ...x, restS: plannedRest(e, x, j) })) }))) : null);
-const setCount = computed(() => (r.value?.exercises ?? []).reduce((a: number, e: any) => a + e.sets.length, 0));
+// the routine's sets added up as each card counts its own (setRounds): working sets by rounds, warm-ups apart, "10 sets + 3 warm-up"
+const setCount = computed(() => {
+  let n = 0, warm = 0;
+  for (const e of r.value?.exercises ?? []) { const x = setRounds(e.sets, sidesOn.value); n += x.n; warm += x.warm; }
+  return `${n} set${n === 1 ? "" : "s"}${warm ? ` + ${warm} warm-up` : ""}`;
+});
 const muscles = computed(() => muscleSets((r.value?.exercises ?? []).map((e: any) => { const x = e.exercise ?? exById.value.get(e.exerciseId); return { primary: x?.primaryMuscles ?? [], secondary: x?.secondaryMuscles ?? [], sets: muscleSetCount(e.sets) }; })));
 const worked = computed(() => musclesWorked((r.value?.exercises ?? []).map((e: any) => { const x = e.exercise ?? exById.value.get(e.exerciseId); return { primary: x?.primaryMuscles ?? [], secondary: x?.secondaryMuscles ?? [] }; })));
 const exOf = (e: any) => exById.value.get(e.exerciseId) ?? e.exercise;
@@ -465,7 +470,7 @@ await loaded(src, all, folders, routines, templates, programs);
       <button :class="{ on: tab === 'exercises' }" @click="tab = 'exercises'">Exercises · {{ r.exercises.length }}</button>
       <button :class="{ on: tab === 'overview' }" @click="tab = 'overview'">Overview</button>
       <span class="grow" />
-      <span v-if="r.exercises.length" class="tiny tabmeta">{{ setCount }} sets · about {{ est ? duration(est.totalS, true) : "-" }}</span>
+      <span v-if="r.exercises.length" class="tiny tabmeta">{{ setCount }} · about {{ est ? duration(est.totalS, true) : "-" }}</span>
     </div>
 
     <div v-show="tab === 'exercises'" class="body">
@@ -490,7 +495,7 @@ await loaded(src, all, folders, routines, templates, programs);
         <div v-else class="opt-list" style="margin-top:14px">
           <button v-for="x in routines.data.value" :key="x.id" class="optb wbody" @click="startFrom('copy', x.id)">
             <MuscleFig :muscles="x.muscles" :helpers="x.helpers" />
-            <div class="grow" style="align-self:center;min-width:0"><div class="t row" style="gap:8px"><span class="dot" :style="{ background: x.color ?? undefined }" /><span class="ellipsis">{{ x.name }}</span></div><div class="s">{{ x.exerciseCount }} exercises · {{ x.setCount }} sets</div><div class="s ellipsis">{{ x.exerciseNames.join(" · ") }}</div></div>
+            <div class="grow" style="align-self:center;min-width:0"><div class="t row" style="gap:8px"><span class="dot" :style="{ background: x.color ?? undefined }" /><span class="ellipsis">{{ x.name }}</span></div><div class="s">{{ x.exerciseCount }} exercises · {{ x.setCount }} sets{{ x.warmupCount ? ` + ${x.warmupCount} warm-up` : "" }}</div><div class="s ellipsis">{{ x.exerciseNames.join(" · ") }}</div></div>
             <Icon name="copy" style="align-self:center" />
           </button>
         </div>
@@ -588,7 +593,7 @@ await loaded(src, all, folders, routines, templates, programs);
             <div><div class="lbl">Working</div><div class="val" style="font-size:20px">{{ est ? duration(est.workS, true) : "-" }}</div></div>
             <div><div class="lbl">Resting</div><div class="val" style="font-size:20px">{{ est ? duration(est.restS, true) : "-" }}</div></div>
           </div>
-          <div class="tiny" style="margin-top:6px">{{ r.exercises.length }} exercises · {{ setCount }} sets</div>
+          <div class="tiny" style="margin-top:6px">{{ r.exercises.length }} exercises · {{ setCount }}</div>
         </div>
         <div class="card">
           <div class="flbl">Exercises</div>
