@@ -26,6 +26,26 @@ export const DEFAULT_FAST_PLAN = "16:8";
 export const fastPlanName = (plan: string | null | undefined, hours: number) =>
   FAST_PLANS.find((p) => p.id === plan)?.name ?? `Custom ${Math.round(hours * 10) / 10} h`;
 
+/** Settings → Fasting → Your window: the window a new fast starts in (M-301 round 3). Not chosen (null): the last
+ *  fast's window, as before there was a choice. */
+export interface FastWindow { plan: string; targetH: number }
+/** A chosen window as saved (synced from any device), made safe; anything unreadable is "not chosen". */
+export function cleanFastWindow(v: unknown): FastWindow | null {
+  const o = (v && typeof v === "object" ? v : null) as Partial<FastWindow> | null;
+  const preset = FAST_PLANS.find((p) => p.id === o?.plan);
+  if (preset) return { plan: preset.id, targetH: preset.hours };
+  if (o?.plan !== CUSTOM_FAST || typeof o.targetH !== "number" || !(o.targetH >= FAST_MIN_H && o.targetH <= FAST_MAX_H)) return null;
+  return { plan: CUSTOM_FAST, targetH: Math.round(o.targetH * 10) / 10 };
+}
+/** The window the next fast starts in, and why: the schedule's while it is on, else the one chosen in Settings, else
+ *  the last fast's, else 16:8. */
+export function nextFastWindow(schedule: FastWindow & { on: boolean }, chosen: FastWindow | null, last?: FastWindow | null): FastWindow & { from: "schedule" | "chosen" | "last" | "default" } {
+  if (schedule.on) return { plan: schedule.plan, targetH: schedule.targetH, from: "schedule" };
+  if (chosen) return { ...chosen, from: "chosen" };
+  if (last) return { plan: last.plan, targetH: last.targetH, from: "last" };
+  return { plan: DEFAULT_FAST_PLAN, targetH: 16, from: "default" };
+}
+
 /** One fast as the app reads it: endedAt null while it runs. auto: logged by the schedule (Fasting → Schedule). hunger
  *  and energy (1-5) and note: how it felt, said when it ended or later on its page; null when not given. A note of ""
  *  says "How did you feel?" was answered or skipped with nothing to add, so no device asks again. */

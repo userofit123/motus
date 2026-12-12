@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FAST_SCHEDULE_DEFAULT, cleanFastSchedule, scheduledStarts, fastStatus, fastAutoStep, fastWeek, fastStreak, fastTrends, type FastSchedule } from "./fastSchedule";
-import type { Fast } from "./fasting";
+import { cleanFastWindow, nextFastWindow, type Fast } from "./fasting";
 
 // times on the device's own clock: 12 Dec 2026 is a Saturday
 const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).getTime();
@@ -84,5 +84,23 @@ describe("fasting schedule", () => {
     const t = fastTrends(fs, at(12, 18), 2);
     expect(t.perDay.map((d) => d.h)).toEqual([4, 14]);
     expect(t).toMatchObject({ count: 2, avgH: 9, reached: 1, hunger: 3, hungerN: 2, energy: 2, energyN: 1 });
+  });
+});
+
+describe("the window a new fast starts in", () => {
+  it("keeps a preset or custom hours and drops anything else", () => {
+    expect(cleanFastWindow({ plan: "18:6", targetH: 3 })).toEqual({ plan: "18:6", targetH: 18 });
+    expect(cleanFastWindow({ plan: "custom", targetH: 15.04 })).toEqual({ plan: "custom", targetH: 15 });
+    expect(cleanFastWindow({ plan: "custom", targetH: 200 })).toBeNull();
+    expect(cleanFastWindow({ plan: "5:2" })).toBeNull();
+    expect(cleanFastWindow(null)).toBeNull();
+  });
+  it("follows the schedule, then the chosen window, then the last fast, then 16:8", () => {
+    const off = { ...FAST_SCHEDULE_DEFAULT, plan: "20:4", targetH: 20 }, on = { ...off, on: true };
+    const chosen = { plan: "14:10", targetH: 14 }, last = { plan: "custom", targetH: 15 };
+    expect(nextFastWindow(on, chosen, last)).toEqual({ plan: "20:4", targetH: 20, from: "schedule" });
+    expect(nextFastWindow(off, chosen, last)).toEqual({ plan: "14:10", targetH: 14, from: "chosen" });
+    expect(nextFastWindow(off, null, last)).toEqual({ plan: "custom", targetH: 15, from: "last" });
+    expect(nextFastWindow(off, null)).toEqual({ plan: "16:8", targetH: 16, from: "default" });
   });
 });

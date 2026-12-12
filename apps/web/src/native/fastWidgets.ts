@@ -1,12 +1,12 @@
-// Fasting on the phone's home screen (Android app, M-301): the running fast (ring, time so far, End), Start in the last
-// window, and this week's fasting goal. The widgets draw what the app hands them here, kept in the app's private storage
+// Fasting on the phone's home screen (Android app, M-301): the running fast (ring, time so far, End), Start in the next
+// fast's window, and this week's fasting goal. The widgets draw what the app hands them here, kept in the app's private storage
 // (MotusWidgetsPlugin); they never hold the account's sign-in and never reach the server or the phone's database
 // themselves, so they work the same for local and server accounts, offline too. Start and End on a widget open the app,
 // which does it here through the same actions as the + sheet (an early end asks first).
 // Without the feature, or before the account has loaded, the widgets say to open Motus.
 import { computed, onScopeDispose, watch } from "vue";
-import { fastPlanName, fastSeconds, type Goal } from "@motus/shared";
-import { useGoals } from "../api/queries";
+import { fastPlanName, fastSeconds, nextFastWindow, type Goal } from "@motus/shared";
+import { useGoals, useSettings } from "../api/queries";
 import { useFastActions } from "../core/fasting";
 import { goalValue, goalUnit, goalTarget } from "../core/goals";
 import { useFmt } from "../core/format";
@@ -20,6 +20,7 @@ export function useFastWidgets(ready: () => boolean) {
   const plugin = P();
   if (!plugin) return;
   const fa = useFastActions();
+  const s = useSettings();
   const fmt = useFmt();
   const goals = useGoals();
   // the first active weekly fasting goal: the goals widget's ring
@@ -27,12 +28,12 @@ export function useFastWidgets(ready: () => boolean) {
   const state = computed(() => {
     if (!ready()) return null;
     if (!fa.on.value) return { on: false };
-    const r = fa.running.value, l = fa.last.value, g = goal.value;
+    const r = fa.running.value, l = fa.last.value, g = goal.value, w = nextFastWindow(s.value.fastSchedule, s.value.fastWindow, l);
     return {
       on: true,
       running: r ? { startedAt: new Date(r.startedAt).getTime(), targetH: r.targetH, window: fastPlanName(r.plan, r.targetH) } : null,
-      // the window Start repeats, and the last fast's length for the start widget's line
-      last: l ? { window: fastPlanName(l.plan, l.targetH), length: l.endedAt ? fmt.value.dur(fastSeconds(l), true) : "" } : null,
+      // the window Start uses (as the app's own Start: core/fasting.ts), and the last fast's length for the start widget's line
+      last: l ? { window: fastPlanName(w.plan, w.targetH), length: l.endedAt ? fmt.value.dur(fastSeconds(l), true) : "" } : null,
       goal: g?.progress ? { title: g.title, pct: Math.min(1, g.progress.pct), done: g.progress.done,
         value: `${goalValue(g, g.progress.current, fmt.value)} ${goalUnit(g, g.progress.current, fmt.value)}`.trim(), target: goalTarget(g, fmt.value) } : null,
     };
@@ -48,7 +49,7 @@ export function useFastWidgets(ready: () => boolean) {
   // (a tap elsewhere on a widget opens Fasting, or Goals from the goal widget)
   const act = (a: string | undefined) => {
     // Start with a fast already running (started elsewhere), or End with none: the Fasting page shows how it stands
-    if (a === "start" && !fa.running.value) fa.startLast();
+    if (a === "start" && !fa.running.value) fa.startNext();
     else if (a === "end" && fa.running.value) fa.end();
     else router.push(a === "goals" ? "/goals" : "/fasting");
   };

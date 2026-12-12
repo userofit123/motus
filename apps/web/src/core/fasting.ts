@@ -2,7 +2,7 @@
 // the fast running now, starting one in the last window, and ending it (early ends ask first).
 import { computed, onScopeDispose, readonly, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import { DEFAULT_FAST_PLAN, FAST_AUTO_LOGGED, TOPICS, fastPlanName, fastSeconds, fastReached, fastAutoStep, fastStatus, ymd, type Fast, type FastSchedule } from "@motus/shared";
+import { FAST_AUTO_LOGGED, TOPICS, fastPlanName, fastSeconds, fastReached, fastAutoStep, fastStatus, nextFastWindow, ymd, type Fast, type FastSchedule } from "@motus/shared";
 import { useFasts, useSettings, useChange, saveSettings } from "../api/queries";
 import { api } from "../api/client";
 import { invalidate } from "../api/live";
@@ -31,11 +31,12 @@ export function useFastActions() {
   const endF = useChange((id: string, b: Record<string, unknown>) => api.put(`/fasts/${id}`, b), FAST_TOPICS, { quiet: true });
   // a second tap while the first is on its way does nothing (the server keeps one fast running either way); a refused
   // start or end reloads the list, so a fast started or ended elsewhere shows at once
-  // with a schedule on, in its window, from its start when inside a scheduled window
-  async function startLast(): Promise<boolean> {
+  // in the next fast's window (the schedule's, the one chosen in Settings → Fasting, or the last one), from the
+  // scheduled start when inside a scheduled window
+  async function startNext(): Promise<boolean> {
     if (startF.busy.value) return false;
     const sc = s.value.fastSchedule, st = fastStatus(sc, list.value, Date.now());
-    const plan = sc.on ? sc.plan : last.value?.plan ?? DEFAULT_FAST_PLAN, targetH = sc.on ? sc.targetH : last.value?.targetH ?? 16;
+    const { plan, targetH } = nextFastWindow(sc, s.value.fastWindow, last.value);
     const startedAt = st?.kind === "fast" ? new Date(st.from).toISOString() : undefined;
     try { await startF.run({ plan, targetH, startedAt }); } catch (e) { invalidate(FAST_TOPICS); toastError(e); return false; }
     toast(`${fastPlanName(plan, targetH)} fast started`);
@@ -50,7 +51,7 @@ export function useFastActions() {
     toast(fastReached(r) ? "Fast done" : "Fast ended");
     return true;
   }
-  return { on, list, running, last, loaded, startLast, end, busy: computed(() => startF.busy.value || endF.busy.value) };
+  return { on, list, running, last, loaded, startNext, end, busy: computed(() => startF.busy.value || endF.busy.value) };
 }
 
 // One clock for every place that shows a fast's time counting up (the Fasting page, a fast's page, the bar, Home, the

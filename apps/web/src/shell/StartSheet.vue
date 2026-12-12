@@ -18,7 +18,7 @@ import { ago, useFmt } from "../core/format";
 import { recording, recTypeName } from "../workout/recording";
 import { iv, ivRunning } from "../workout/intervals";
 import { useFastActions, useFastClock } from "../core/fasting";
-import { fastPlanName, fastSeconds } from "@motus/shared";
+import { fastPlanName, fastSeconds, nextFastWindow } from "@motus/shared";
 import Sheet from "../components/Sheet.vue";
 import Icon from "../components/Icon.vue";
 import ProgramEditor from "../components/ProgramEditor.vue";
@@ -35,8 +35,13 @@ const fa = useFastActions();
 // the running fast's time so far counts up while the sheet is open
 const fastNow = useFastClock(() => !!fa.running.value);
 const fmt = useFmt();
-const fastHint = computed(() => fa.last.value ? `${fastPlanName(fa.last.value.plan, fa.last.value.targetH)}, the window you used last` : "Time a fast against a window such as 16:8");
-const fastTap = async () => { emit("close"); await (fa.running.value ? fa.end() : fa.startLast()); };
+// the window Start fasting uses, and where it comes from
+const FROM = { schedule: "your schedule's window", chosen: "your fasting window", last: "the window you used last" };
+const fastHint = computed(() => {
+  const w = nextFastWindow(s.value.fastSchedule, s.value.fastWindow, fa.last.value);
+  return w.from === "default" ? "Time a fast against a window such as 16:8" : `${fastPlanName(w.plan, w.targetH)}, ${FROM[w.from]}`;
+});
+const fastTap = async () => { emit("close"); await (fa.running.value ? fa.end() : fa.startNext()); };
 const go = (to: string) => { emit("close"); router.push(to); };
 const today = computed(() => (home.data.value?.upNext ?? []).filter((p: any) => p.date === new Date().toLocaleDateString("sv-SE") && p.routineId));
 // "Choose a routine" turns this sheet into the routines in their folders; back returns to the rest

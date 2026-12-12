@@ -5,10 +5,12 @@
 // Round 2: where you are with no fast running (fasting in a scheduled window, or eating, and how long is left), the
 // schedule and skipping a day in ⋮, the last 7 days as dots with the days in a row, the last 4 weeks' trends, and body
 // weight since the first fast when weight is logged.
+// Round 3: Settings → Fasting holds the window, schedule, reminders and goals, opened from the header's Settings
+// button; a first-time person (no fasts, no schedule) gets a short card saying what the page is for and how to begin.
 // A fast is nutrition, not training: it shows here and in fasting goals, never in workouts, activities or their scores.
 import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import { FAST_PLAN_OPTS, CUSTOM_FAST, FAST_MIN_H, FAST_MAX_H, DEFAULT_FAST_PLAN, FEEL_WORDS, fastPlanName, fastSeconds, fastReached, fastStatus, fastWeek, fastStreak, fastTrends, scheduledStarts, fromKg, type Fast } from "@motus/shared";
+import { FAST_PLAN_OPTS, CUSTOM_FAST, FAST_MIN_H, FAST_MAX_H, FEEL_WORDS, nextFastWindow, fastPlanName, fastSeconds, fastReached, fastStatus, fastWeek, fastStreak, fastTrends, scheduledStarts, fromKg, type Fast } from "@motus/shared";
 import { useFasts, useSettings, useMe, useBody, loaded, useChange } from "../api/queries";
 import { api } from "../api/client";
 import { confirm } from "../core/ask";
@@ -63,11 +65,13 @@ const span = (f: Fast) => {
 };
 const hms = (sec: number) => `${Math.floor(sec / 3600)}:${String(Math.floor((sec % 3600) / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
 
-// the window: the last one used, so the everyday fast is one tap
+// the window: the schedule's, the one chosen in Settings → Fasting, or the last one used, so the everyday fast is one tap
 const last = computed(() => list.value[0]);
-// with a schedule on, its window
-const plan = ref<string>(sched.value.on ? sched.value.plan : last.value?.plan ?? DEFAULT_FAST_PLAN);
-const customH = ref<number>(sched.value.on ? sched.value.targetH : last.value?.plan === CUSTOM_FAST ? last.value.targetH : 16);
+const next = nextFastWindow(sched.value, s.value.fastWindow, last.value);
+const plan = ref<string>(next.plan);
+const customH = ref<number>(next.plan === CUSTOM_FAST ? next.targetH : 16);
+// someone new here (no fasts, no schedule): what the page is for and how to begin
+const isNew = computed(() => !list.value.length && !sched.value.on);
 // started a while ago (after dinner, before opening the app): the time it began
 const earlier = ref(false);
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -106,15 +110,15 @@ async function del(f: Fast) {
   await delF.run(f.id);
   toast(f.endedAt ? "Fast deleted" : "Fast cancelled");
 }
-// the schedule, and skipping the scheduled fast under way (none logged yet) or the next one
+// skipping the scheduled fast under way (none logged yet) or the next one; the schedule itself is set in Settings →
+// Fasting, or from the first-time card
 const scheduling = ref(false);
 const nextSched = computed(() => {
   if (!sched.value.on) return null;
   const H = sched.value.targetH * 3600000, cur = status.value?.kind === "fast" ? status.value.from : null;
   return scheduledStarts(sched.value, cur ?? now.value + 1, now.value + 8 * 86400000).find((x) => !running.value || x.at > Date.parse(running.value.startedAt) + H) ?? null;
 });
-const pageMenu = computed(() => [{ label: sched.value.on ? "Edit schedule" : "Fast on a schedule", icon: "calendar", run: () => (scheduling.value = true) },
-  ...(nextSched.value ? [{ label: nextSched.value.skipped ? `Don't skip the fast at ${when(new Date(nextSched.value.at).toISOString())}` : `Skip the fast at ${when(new Date(nextSched.value.at).toISOString())}`, icon: "skip",
+const pageMenu = computed(() => [...(nextSched.value ? [{ label: nextSched.value.skipped ? `Don't skip the fast at ${when(new Date(nextSched.value.at).toISOString())}` : `Skip the fast at ${when(new Date(nextSched.value.at).toISOString())}`, icon: "skip",
     run: () => setSkip(sched.value, nextSched.value!.day, !nextSched.value!.skipped).then(() => toast(nextSched.value?.skipped ? "Fast skipped" : "Skip undone")) }] : [])]);
 // the running fast's own page: its heart rate so far, live
 const runMenu = computed(() => (running.value ? [{ label: "Heart rate and details", icon: "heart", run: () => router.push(`/fasting/${running.value!.id}`) }, ...menuFor(running.value)] : []));
@@ -160,7 +164,17 @@ await loaded(fasts);
 <template>
   <div class="page">
     <div class="ph"><div><h1>Fasting</h1><div class="sub">{{ running ? `${fastPlanName(running.plan, running.targetH)} fast running` : `${thisWeek.length} fast${thisWeek.length === 1 ? "" : "s"} this week` }}</div></div>
-      <div class="acts"><Menu :items="pageMenu" label="Fasting options" /></div></div>
+      <div class="acts"><button class="btn o keep" @click="router.push('/settings/fasting')"><Icon name="settings" :size="16" />Settings</button><Menu v-if="pageMenu.length" :items="pageMenu" label="Fasting options" /></div></div>
+
+    <div v-if="isNew" class="card fa-new">
+      <div class="lbl"><span class="bi"><Icon name="clock" :size="15" /></span>How fasting works</div>
+      <p class="fa-p">A fast is time without food, timed against a window. 16:8 means 16 hours without food, then 8 hours to eat.</p>
+      <ol class="fa-steps">
+        <li><b>1</b><span>Pick a window below and tap Start fast. Motus counts the hours and shows when you reach your length.</span></li>
+        <li><b>2</b><span>Fast at the same time most days? Set a schedule to see how long is left to fast or eat.</span></li>
+      </ol>
+      <div class="fa-acts"><button class="btn o" @click="scheduling = true">Set a schedule</button><button class="qb acc" @click="router.push('/settings/fasting')">All fasting settings</button></div>
+    </div>
 
     <div v-if="running" class="card fa-now">
       <div class="fa-top"><div class="lbl grow"><span class="bi"><Icon name="clock" :size="15" /></span>{{ fastPlanName(running.plan, running.targetH) }} fast</div><LearnButton topic="fasting" /><Menu :items="runMenu" label="Fast options" /></div>
@@ -231,7 +245,7 @@ await loaded(fasts);
         </div></div>
         <div v-if="past.length > 20 && !more" class="center spt"><button class="qb" @click="more = true">Show all {{ past.length }}</button></div></div>
     </template>
-    <div v-else-if="!running" class="card empty spt"><Icon name="clock" :size="34" /><b>No fasts yet</b>Pick a window and start your first fast. Each one you finish shows here with how long it lasted.</div>
+    <div v-else-if="!running && !isNew" class="card empty spt"><Icon name="clock" :size="34" /><b>No fasts yet</b>Pick a window and start your first fast. Each one you finish shows here with how long it lasted.</div>
     <FastScheduleSheet v-if="scheduling" @close="scheduling = false" />
       <FastTimesSheet v-if="timesFor" :start="timesFor.startedAt" :end="timesFor.endedAt" :save="saveTimes" @close="timesFor = null" />
   </div>
@@ -264,4 +278,10 @@ await loaded(fasts);
 .fa-d.reached .dot { background: var(--acc); }
 .fa-d.short .dot { background: transparent; box-shadow: inset 0 0 0 2px var(--acc); }
 .fa-w { font-size: var(--fs-lg); }
+.fa-new { margin-bottom: var(--spg); }
+.fa-p { margin: var(--hg) 0 0; color: var(--tx2); }
+.fa-steps { list-style: none; margin: var(--hg) 0 0; padding: 0; display: grid; gap: var(--hg); }
+.fa-steps li { display: flex; align-items: flex-start; gap: var(--hg); }
+.fa-steps b { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--s2); color: var(--acc); font-size: var(--fs-sm); }
+.fa-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hg); margin-top: var(--hg); }
 </style>

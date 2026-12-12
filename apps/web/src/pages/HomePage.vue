@@ -4,7 +4,7 @@
 // (no reminder waiting, no goal due soon, no program running) stays away until it has; feature blocks need their feature.
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
-import { num, percentChange, weekStartDate, orderGoals, dismissalPatch, HOME_BLOCKS, GLANCE_RINGS, ageOf, stepsTarget, sleepRange, fastPlanName, fastSeconds, fastReached, fastStatus, DEFAULT_FAST_PLAN, type Goal, type HomeData, type HomeSuggestion, type HomePlan, type HomeRecord, type HomeGroup, type HomeWeek, type ScoreKey, type GlanceRing } from "@motus/shared";
+import { num, percentChange, weekStartDate, orderGoals, dismissalPatch, HOME_BLOCKS, GLANCE_RINGS, ageOf, stepsTarget, sleepRange, fastPlanName, fastSeconds, fastReached, fastStatus, nextFastWindow, type Goal, type HomeData, type HomeSuggestion, type HomePlan, type HomeRecord, type HomeGroup, type HomeWeek, type ScoreKey, type GlanceRing } from "@motus/shared";
 import { useCalendar, useHome, useSettings, saveSettings, useAchievements, useGoals, useHealthAvailable, useHealthDay, useReadiness, useHealthScores, useSleep, useDaily, useTypeName, loaded, type HealthAvailable, type ReadinessPart, type ReadinessBuilding } from "../api/queries";
 import { api } from "../api/client";
 import { invalidate, queryClient } from "../api/live";
@@ -71,7 +71,7 @@ const META: Record<string, { name: string; desc: string; icon: string; size: Siz
   feed: { name: "Recent activity", desc: "Your latest workouts and activities", icon: "history", size: "m" },
   daily: { name: "Daily log", desc: "Steps, sleep, water and mood you type in for today", icon: "note", size: "m" },
   achievements: { name: "Achievements", desc: "The latest reached and the next one", icon: "star", size: "m" },
-  fasting: { name: "Fasting", desc: "The fast running now with End fast, or Start fast in the window you used last", icon: "clock", size: "m" },
+  fasting: { name: "Fasting", desc: "The fast running now with End fast, or Start fast in your fasting window", icon: "clock", size: "m" },
   readiness: { name: "Readiness", desc: "How ready you are to train, from last night's sleep and your heart", icon: "gauge", size: "m" },
   // named by the person's device (a getter, so Edit home follows it)
   sleep: { name: "Last night", get desc() { return `Time asleep and its stages, from your ${adviceWord(dev.value)}`; }, icon: "moon", size: "m" },
@@ -105,7 +105,7 @@ const fa = useFastActions();
 const fastNow = useFastClock((t) => !!fa.running.value || (fa.on.value && fastStatus(s.value.fastSchedule, fa.list.value, t) != null));
 const fastSt = computed(() => (fa.on.value ? fastStatus(s.value.fastSchedule, fa.list.value, fastNow.value) : null));
 const fastSoFar = computed(() => (fa.running.value ? fastSeconds(fa.running.value, fastNow.value) : 0));
-const fastWindow = computed(() => { const f = fa.running.value ?? fa.last.value; return f ? fastPlanName(f.plan, f.targetH) : fastPlanName(DEFAULT_FAST_PLAN, 16); });
+const fastWindow = computed(() => { const f = fa.running.value ?? nextFastWindow(s.value.fastSchedule, s.value.fastWindow, fa.last.value); return fastPlanName(f.plan, f.targetH); });
 // "14:05" today, "Tue 14:05" on another day (as the Fasting page)
 
 // ---- data the blocks read (all from /home, except goals and achievements, which have their own queries)
@@ -719,12 +719,12 @@ await loaded(home, ach, avail, hDay, ready, nightsQ, dailyQ, todayCal);
             <Ring :pct="Math.min(1, (fastNow - fastSt.from) / (fastSt.until - fastSt.from))" :size="40" />
             <div class="grow" style="min-width:0"><div class="big">{{ fmt.dur(Math.max(0, Math.round((fastSt.until - fastNow) / 1000)), true) }}<small>{{ fastSt.kind === "fast" ? "left to fast" : "left to eat" }}</small></div>
               <div class="tiny ellipsis">{{ fastSt.kind === "fast" ? `Fasting since ${fastWhenAt(fmt, fastSt.from, fastNow)}` : fastSt.scheduled ? `Next fast at ${fastWhenAt(fmt, fastSt.until, fastNow)}` : `Eating window closes ${fastWhenAt(fmt, fastSt.until, fastNow)}` }}</div></div>
-            <button class="btn s o keep over" :disabled="fa.busy.value" @click="fa.startLast()">Start</button></div>
+            <button class="btn s o keep over" :disabled="fa.busy.value" @click="fa.startNext()">Start</button></div>
           <div v-else class="row">
             <Ring :pct="fa.last.value ? fastSeconds(fa.last.value) / (fa.last.value.targetH * 3600) : 0" :size="40" :done="!!fa.last.value && fastReached(fa.last.value)" />
             <div class="grow" style="min-width:0"><div class="big">{{ fa.last.value ? fmt.dur(fastSeconds(fa.last.value), true) : "-" }}<small>{{ fa.last.value ? "last fast" : "no fasts yet" }}</small></div>
               <div class="tiny ellipsis">{{ fa.last.value?.endedAt ? `Ended ${fastWhenAt(fmt, new Date(fa.last.value.endedAt).getTime(), fastNow)}` : "Time a fast against a window" }}</div></div>
-            <button class="btn s o keep over" :disabled="fa.busy.value" @click="fa.startLast()">Start</button></div>
+            <button class="btn s o keep over" :disabled="fa.busy.value" @click="fa.startNext()">Start</button></div>
         </div>
 
         <!-- the newest night: time asleep with the share of the time tracked asleep as its ring (NightRing, as Stats → Sleep's night), then its stages; it

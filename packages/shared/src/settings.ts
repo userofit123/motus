@@ -2,6 +2,7 @@
 import type { WeightUnit, DistanceUnit, LengthUnit } from "./units";
 import { FEATURE_DEFAULTS } from "./features";
 import { FAST_SCHEDULE_DEFAULT, cleanFastSchedule, type FastSchedule } from "./fastSchedule";
+import { cleanFastWindow, type FastWindow } from "./fasting";
 import type { ProgressionMode, RestByKind } from "./types";
 
 /** Settings' Progression as saved (see Settings.progression): a weight step is null until chosen, so its default
@@ -86,6 +87,8 @@ export interface Settings {
   notifications: { scheduled: boolean; fasting: boolean };
   /** Fasting → Schedule (optional feature "fasting"; off until switched on) */
   fastSchedule: FastSchedule;
+  /** Settings → Fasting → Your window: the window a new fast starts in; null follows the last fast's */
+  fastWindow: FastWindow | null;
   backup: { on: boolean; every: "workout" | "daily" | "weekly"; keep: number; encrypt: boolean };
   updates: { autoCheck: boolean; autoDownload: boolean; wifiOnly: boolean };
   /** maxHr: the max heart rate set by the person (bpm), else null: worked out from birthYear for the heart rate zones */
@@ -187,6 +190,7 @@ export const DEFAULT_SETTINGS: Settings = {
   features: FEATURE_DEFAULTS,
   notifications: { scheduled: true, fasting: false },
   fastSchedule: FAST_SCHEDULE_DEFAULT,
+  fastWindow: null,
   backup: { on: true, every: "daily", keep: 14, encrypt: false },
   updates: { autoCheck: true, autoDownload: true, wifiOnly: false },
   profile: { heightCm: null, birthYear: null, sex: "", maxHr: null },
@@ -246,6 +250,7 @@ export function withDefaults(saved: unknown): Settings {
   for (const k of ["e1rm", "layout"]) delete (out as unknown as Record<string, unknown>)[k];
   out.notifications = { scheduled: out.notifications.scheduled !== false, fasting: out.notifications.fasting === true };
   out.fastSchedule = cleanFastSchedule(out.fastSchedule);
+  out.fastWindow = cleanFastWindow(out.fastWindow);
   const { at: _at, media: _m, ...backup } = out.backup as Settings["backup"] & { at?: unknown; media?: unknown };
   out.backup = backup;
   // the "Progression rules" feature switch went with them: Progression is always there, its mode Off when unwanted

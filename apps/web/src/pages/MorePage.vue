@@ -53,7 +53,7 @@ const PAGES = computed<[to: string, label: string, icon: string, hint: string][]
       <div class="li click" @click="bodySheet = true"><span class="bi sg"><Icon name="scale" :size="17" /></span><span class="grow t">Body weight</span><Icon name="plus" :size="16" class="muted" /></div>
       <div v-if="s.features.measurements" class="li click" @click="bodySheet = 'tape'"><span class="bi sg"><Icon name="target" :size="17" /></span><span class="grow t">Measurements</span><Icon name="plus" :size="16" class="muted" /></div>
       <div v-if="s.features.steps || s.features.dailyLog" class="li click" @click="dailySheet = true"><span class="bi sg"><Icon :name="s.features.steps ? 'steps' : 'moon'" :size="17" /></span><span class="grow t">{{ s.features.dailyLog ? "Daily log" : "Steps" }}</span><Icon name="plus" :size="16" class="muted" /></div>
-      <div v-if="s.features.fasting" class="li click" @click="fa.running.value ? fa.end() : fa.startLast()"><span class="bi sg"><Icon name="clock" :size="17" /></span><span class="grow t">{{ fa.running.value ? "End fast" : "Start fasting" }}</span><Icon :name="fa.running.value ? 'check' : 'plus'" :size="16" class="muted" /></div>
+      <div v-if="s.features.fasting" class="li click" @click="fa.running.value ? fa.end() : fa.startNext()"><span class="bi sg"><Icon name="clock" :size="17" /></span><span class="grow t">{{ fa.running.value ? "End fast" : "Start fasting" }}</span><Icon :name="fa.running.value ? 'check' : 'plus'" :size="16" class="muted" /></div>
     </div>
 
     <div class="sh"><h2>App</h2></div>
