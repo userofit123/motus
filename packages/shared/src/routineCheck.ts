@@ -639,9 +639,9 @@ export const STRETCH: Record<string, { long: string[]; short: string[]; pos: [st
   },
   hamstrings: {
     long: ["Seated Leg Curl", "Romanian Deadlift", "Romanian Deadlift from Deficit", "Stiff-Legged Barbell Deadlift", "Stiff-Legged Dumbbell Deadlift",
-      "Smith Machine Stiff-Legged Deadlift", "Good Morning", "Wide Stance Stiff Legs"],
+      "Smith Machine Stiff-Legged Deadlift", "Good Morning", "Wide Stance Stiff Legs", "Standing Leg Curl (Leaning Forward)"],
     short: ["Lying Leg Curls", "Standing Leg Curl", "Ball Leg Curl"],
-    // a standing leg curl is often done leaning a little forward: the hips bend slightly, far less than seated (M-307)
+    // the plain standing curl keeps the hips nearly straight; the leaning-forward version is its own exercise, hips close to seated (M-307)
     pos: ["with the hips straight or only slightly bent", "with the hips bent forward"], example: "Seated leg curl",
   },
   calves: {
@@ -672,7 +672,7 @@ function stretch(g: GoalTargets, days: CheckSession[], wk: string): Check | null
     : `In ${wk}, the ${names(bad.map((r) => low1(r.m)))} are never worked while stretched. For each of them, swap in one exercise that works it stretched.`;
   return make(g, {
     key: "stretch", title: "Muscles worked while stretched", share, value: `${known.length - bad.length} of ${plural(known.length, "muscle")}`, detail,
-    what: `Whether the triceps, hamstrings and calves each get at least one exercise in ${wk} that works them while stretched, at their longest: the triceps with the arms overhead, the hamstrings with the hips bent forward, the calves with the knees straight. Only these three are checked, as only for them have studies compared whole exercises done stretched and not. Motus goes by a short list of common exercises whose position it knows, such as seated leg curls (hips bent) and lying leg curls (hips straight). When a muscle has an exercise that isn't on the list and none known to work it stretched, the muscle is left out, so it never counts against you.`,
+    what: `Whether the triceps, hamstrings and calves each get at least one exercise in ${wk} that works them while stretched, at their longest: the triceps with the arms overhead, the hamstrings with the hips bent forward, the calves with the knees straight. Only these three are checked, as only for them have studies compared whole exercises done stretched and not. Motus goes by a short list of common exercises whose position it knows, such as seated leg curls (hips bent), standing leg curls leaning forward (hips bent) and lying leg curls (hips straight). When a muscle has an exercise that isn't on the list and none known to work it stretched, the muscle is left out, so it never counts against you.`,
     itemsLabel: `Exercises that work each muscle stretched in ${wk} · target 1 or more`, bars: false,
     items: rows.map((r) => ({ label: r.m.name, value: r.long.length, text: r.ok === null ? "-" : plural(r.long.length, "exercise"), ok: r.ok,
       note: r.ok ? names(r.long) : r.ok === false ? `Only ${names(r.own)}, ${r.L.pos[0]}` : `Not counted: Motus doesn't know the position of ${names(r.own)}` })),

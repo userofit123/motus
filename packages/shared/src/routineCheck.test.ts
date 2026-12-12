@@ -315,10 +315,13 @@ describe("routine check", () => {
     expect(bad.itemsLabel).toBe("Exercises that work each muscle stretched in week 1 · target 1 or more");
     expect(bad.items.find((i) => i.label === "Calves")).toMatchObject({ ok: null, text: "-" });
     expect(bad.tips[0]).toBe("Triceps: Triceps Pushdown works them with the arms down. Swap one for an exercise done with the arms overhead, such as Cable rope overhead triceps extension, so they also work while stretched.");
-    // a standing leg curl done leaning forward bends the hips only slightly, so it still counts as short (M-307)
+    // the plain standing leg curl keeps the hips nearly straight, so it counts as short; the leaning-forward one is its own library exercise and counts as stretched (M-307)
     const curls = key(programCheck([[named("Standing Leg Curl", "hamstrings"), named("Lying Leg Curls", "hamstrings")]]), "stretch")!;
     expect(curls.items[0]).toMatchObject({ ok: false, text: "0 exercises", note: "Only Standing Leg Curl and Lying Leg Curls, with the hips straight or only slightly bent" });
     expect(curls.tips[0]).toBe("Hamstrings: Standing Leg Curl and Lying Leg Curls work them with the hips straight or only slightly bent. Swap one for an exercise done with the hips bent forward, such as Seated leg curl, so they also work while stretched.");
+    const leaning = key(programCheck([[named("Standing Leg Curl (Leaning Forward)", "hamstrings"), named("Lying Leg Curls", "hamstrings")]]), "stretch")!;
+    expect(leaning).toMatchObject({ share: 1, value: "1 of 1 muscle" });
+    expect(leaning.items[0]).toMatchObject({ ok: true });
     const one = key(programCheck([[named("Triceps Pushdown", "triceps")]]), "stretch")!;
     expect(one.detail).toBe("In week 1, the triceps are never worked while stretched. Swap in one exercise done with the arms overhead.");
     // other goals, and only unknown exercises: not shown

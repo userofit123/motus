@@ -19974,6 +19974,28 @@
     "id": "Standing_Leg_Curl"
   },
   {
+    "name": "Standing Leg Curl (Leaning Forward)",
+    "force": "pull",
+    "level": "beginner",
+    "mechanic": "isolation",
+    "equipment": "machine",
+    "primaryMuscles": [
+      "hamstrings"
+    ],
+    "secondaryMuscles": [],
+    "instructions": [
+      "Set up as for the standing leg curl, but lean well forward from the hips, close to the bent position of a seated leg curl, so the hamstrings are stretched at the start.",
+      "Keep the hips bent and the torso still, then curl one leg up as far as you can without lifting the thigh from the pad. Hold for a second.",
+      "Lower under control back to the stretched position. Repeat, then do the other leg."
+    ],
+    "category": "strength",
+    "images": [
+      "Standing_Leg_Curl/0.jpg",
+      "Standing_Leg_Curl/1.jpg"
+    ],
+    "id": "Standing_Leg_Curl_Leaning_Forward"
+  },
+  {
     "name": "Standing Long Jump",
     "force": "push",
     "level": "beginner",
