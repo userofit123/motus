@@ -105,13 +105,14 @@ const fa = useFastActions();
 // schedule has closed, so it stops then)
 const fastNow = useFastClock((t) => !!fa.running.value || (fa.on.value && fastStatus(s.value.fastSchedule, fa.list.value, t) != null));
 const fastSt = computed(() => (fa.on.value ? fastStatus(s.value.fastSchedule, fa.list.value, fastNow.value) : null));
-// the running fast's phases (M-313): the one it is in with the time in it, when the next starts, and the five as a small strip
+// the running fast's phase beside its ring (M-313): the one it is in and the time in it, the five as a small strip, and
+// when the next starts
 const fastPh = computed(() => {
   const f = fa.running.value;
   if (!f) return null;
   const n = fastPhaseNow(f, fastNow.value), F = fmt.value;
-  return { times: fastPhaseTimes(fastSeconds(f, fastNow.value)),
-    lines: [`Current phase: ${n.phase.name} · ${F.dur(n.inSec, true)}`, n.next ? `Next phase: ${n.next.name}, starts at ${fastWhenAt(F, n.nextAt!, fastNow.value)}` : "This is the last phase"] };
+  return { name: n.phase.name, inPhase: `${F.dur(n.inSec, true)} in this phase`, times: fastPhaseTimes(fastSeconds(f, fastNow.value)),
+    next: n.next ? `Next phase: ${n.next.name}, starts at ${fastWhenAt(F, n.nextAt!, fastNow.value)}` : "This is the last phase" };
 });
 const fastWindow = computed(() => { const f = fa.running.value ?? nextFastWindow(s.value.fastSchedule, s.value.fastWindow, fa.last.value); return fastPlanName(f.plan, f.targetH); });
 // "14:05" today, "Tue 14:05" on another day (as the Fasting page)
@@ -714,18 +715,19 @@ await loaded(home, ach, avail, hDay, ready, nightsQ, dailyQ, todayCal);
           </div>
         </div>
 
-        <!-- fasting: the running fast's timer (the Fasting page's, small) with End fast and its phases, or the window with Start;
-             opens the fast's page or the Fasting page -->
+        <!-- fasting: the running fast's timer (the Fasting page's, small) with its phase beside the ring and End fast on
+             the bottom row, or the window with Start; opens the fast's page or the Fasting page -->
         <div v-else-if="id === 'fasting'" class="card hb sz-m click has-cover" :data-solo="solo.has(id) || undefined">
           <button class="cover" aria-label="Open Fasting" @click="go(fa.running.value ? `/fasting/${fa.running.value.id}` : '/fasting')" />
           <div class="ch"><span class="bi"><Icon name="clock" :size="15" /></span><span class="t grow">Fasting</span><span class="tiny">{{ fastWindow }}</span></div>
           <FastTimer v-if="fa.running.value" :fast="fa.running.value" :now="fastNow" small>
+            <template v-if="fastPh" #side>
+              <span class="tiny">Current phase</span><b class="fph-nm">{{ fastPh.name }}</b><span class="tiny">{{ fastPh.inPhase }}</span>
+              <span class="fphs-s" aria-hidden="true"><span v-for="t in fastPh.times" :key="t.phase.id"><span :style="{ width: `${t.fill * 100}%` }" /></span></span>
+              <span class="tiny">{{ fastPh.next }}</span></template>
             <button class="btn s o keep over" :disabled="fa.busy.value" @click="fa.end()">End fast</button></FastTimer>
-          <div v-if="fastPh" class="fphs">
-            <span class="fphs-s" aria-hidden="true"><span v-for="(t, i) in fastPh.times" :key="t.phase.id"><span :style="{ width: `${t.fill * 100}%` }" /></span></span>
-            <div v-for="l in fastPh.lines" :key="l" class="tiny">{{ l }}</div></div>
           <div v-else-if="fastSt" class="row">
-            <Ring :pct="Math.min(1, (fastNow - fastSt.from) / (fastSt.until - fastSt.from))" :size="40" />
+            <Ring :pct="Math.max(0, (fastSt.until - fastNow) / (fastSt.until - fastSt.from))" :size="40" />
             <div class="grow" style="min-width:0"><div class="big fbig">{{ fmt.dur(Math.max(0, Math.round((fastSt.until - fastNow) / 1000)), true) }}<small>{{ fastSt.kind === "fast" ? "left to fast" : "left to eat" }}</small></div>
               <div class="tiny ellipsis">{{ fastSt.kind === "fast" ? `Ends ${fastWhenAt(fmt, fastSt.until, fastNow)} · Scheduled from ${fastWhenAt(fmt, fastSt.from, fastNow)}` : fastSt.scheduled ? nextFastParts(fmt, fastSt.until, s.fastSchedule.targetH, fastNow).join(" · ") : `Closes ${fastWhenAt(fmt, fastSt.until, fastNow)}` }}</div></div>
             <button class="btn s o keep over" :disabled="fa.busy.value" @click="fa.startNext()">Start</button></div>
@@ -873,10 +875,10 @@ html.phone .hgrid .sz-m { grid-column: 1 / -1; }
 /* a block: its header row (icon, title, its one link), then its content spaced by the header gap */
 .hb { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .hb > .ch { margin-bottom: calc(var(--hg) - 4px); }
-/* the running fast's phases under its row: five equal steps filling as the fast goes (the Fasting timer's strip, small),
-   and the line saying which one it is in */
-.fphs { display: flex; flex-direction: column; gap: 4px; margin-top: calc(var(--hg) - 4px); }
-.fphs-s { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; }
+/* the running fast's phase beside its ring: the phase's name, then five equal steps filling as the fast goes (the Fasting
+   timer's strip, small) */
+.fph-nm { font-size: 20px; font-weight: 700; letter-spacing: -.3px; line-height: 1.15; overflow-wrap: anywhere; }
+.fphs-s { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; margin: 6px 0 2px; }
 .fphs-s > span { height: 4px; border-radius: 2px; background: var(--s2); overflow: hidden; }
 .fphs-s > span > span { display: block; height: 100%; background: var(--acc); }
 .ch .lnk { font-size: var(--fs-sm); font-weight: 600; color: var(--acc); cursor: pointer; background: none; border: 0; display: inline-flex; align-items: center; gap: 2px; padding: 0; }
