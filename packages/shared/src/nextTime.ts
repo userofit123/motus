@@ -82,6 +82,10 @@ export interface NextChange {
   /** why, in plain words: "You did 12 reps on every set, the top of 6-12", "Below 6 reps 3 workouts in a row" */
   reason: string;
 }
+/** An exercise whose working sets done today all reached the top of the rep range, yet its weight stays: Progression is
+ * off, or the routine has working sets that weren't done today. `reason` says which, in plain words, so next time's
+ * numbers never stay put without a word. */
+export interface NextHold { routineExerciseId: string; reason: string }
 
 export type RoutineSetLike = { kind: string; reps: number | null; weightKg: number | null; durationS?: number | null; distanceM?: number | null; side?: string | null };
 
@@ -133,11 +137,10 @@ export type RoutineItemLike = { id?: string | null; exerciseId: string; fixed?: 
 // drop sets are lighter on purpose and warm-ups don't count: neither decides progression
 const deciding = (k: string) => k !== "warmup" && k !== "drop";
 
-/** Why the weight goes up, in plain words: "You did 12 reps on every set, the top of 6-12. Next time: heavier,
- * starting again at 6 reps". */
-function upReason(least: number, same: boolean, p: ProgressionOf): string {
+/** Every set done at the top of the range, in plain words: "You did 12 reps on every set, the top of 6-12". */
+function topText(least: number, same: boolean, p: ProgressionOf): string {
   const did = same ? `You did ${least} reps on every set` : `You did ${least} or more reps on every set`;
-  return `${did}, ${least === p.repsMax ? "the top" : "above the top"} of ${range(p)}. Next time: heavier, starting again at ${p.repsMin} reps`;
+  return `${did}, ${least === p.repsMax ? "the top" : "above the top"} of ${range(p)}`;
 }
 const range = (p: ProgressionOf) => (p.repsMin === p.repsMax ? `${p.repsMin}` : `${p.repsMin}-${p.repsMax}`);
 
@@ -154,10 +157,12 @@ const range = (p: ProgressionOf) => (p.repsMin === p.repsMax ? `${p.repsMin}` : 
  * the count again). Exercises without both weight and reps only take today's numbers (a rep target missed stays).
  * "Keep these numbers fixed" exercises and skipped ones keep everything. `accepted`: routine exercise ids whose
  * "suggest" change was switched on with Apply; the rest are not applied (their numbers still follow today). Pure, for
- * both the Finish screen and the engine. `missed` is each exercise's run of workouts with missed reps. */
-export function planNext<R extends RoutineItemLike>(exercises: R[], w: { exercises: WorkoutExercise[] }, d: ProgressionDefaults, accepted: Iterable<string> = []): { exercises: R[]; changes: NextChange[]; numbersChanged: boolean } {
+ * both the Finish screen and the engine. `missed` is each exercise's run of workouts with missed reps. `holds`: the
+ * exercises whose sets done all reached the top while the weight stays, with why (NextHold). */
+export function planNext<R extends RoutineItemLike>(exercises: R[], w: { exercises: WorkoutExercise[] }, d: ProgressionDefaults, accepted: Iterable<string> = []): { exercises: R[]; changes: NextChange[]; holds: NextHold[]; numbersChanged: boolean } {
   const on = new Set(accepted);
   const changes: NextChange[] = [];
+  const holds: NextHold[] = [];
   let numbersChanged = false;
   const out = exercises.map((re): R => {
     const e = re.id ? w.exercises.find((x) => x.routineExerciseId === re.id && x.exerciseId === re.exerciseId && x.status !== "skipped" && x.sets.some((s) => s.done)) : undefined;
@@ -227,19 +232,26 @@ export function planNext<R extends RoutineItemLike>(exercises: R[], w: { exercis
         changes.push({
           routineExerciseId: re.id!, exerciseId: re.exerciseId, name: e.exercise?.name ?? "", mode, direction,
           fromKg: heaviest(next), toKg: heaviest(moved), fromReps: done(at), reps: moved[i0]!.reps,
-          reason: direction === "up" ? upReason(least, dec.every((x) => done(x) === least), p)
+          reason: direction === "up" ? `${topText(least, dec.every((x) => done(x) === least), p)}. Next time: heavier, starting again at ${p.repsMin} reps`
             : `Below ${p.repsMin} reps, the bottom of ${range(p)}, ${p.lowerAfter === 1 ? "last workout" : `${p.lowerAfter} workouts in a row`}. Next time: lighter`,
         });
         // applied, or a "lower" not applied on Finish: either way the run of misses starts again from 0, so a lower left
         // off isn't asked again at the very next miss
         if (mode === "auto" || on.has(re.id!)) next = moved;
         missed = 0;
+      } else if (dec.every((x) => done(x) >= p.repsMax)) {
+        // every set done reached the top, yet the weight stays: say why (Progression off, or sets of the routine not
+        // done today, as going up needs every working set at the top), never a silent cap of the reps at the top
+        const least = Math.min(...dec.map(done)), n = working.length;
+        const did = dec.length === 1 ? "the one working set you did" : `the ${dec.length} working sets you did`;
+        if (p.mode === "off") holds.push({ routineExerciseId: re.id!, reason: `${topText(least, dec.every((x) => done(x) === least), p)}. Progression is off, so the weight only changes when you edit it` });
+        else if (dec.length < n) holds.push({ routineExerciseId: re.id!, reason: `You reached the top of ${range(p)} on ${did}, but the routine has ${n}. ${assisted ? "The assistance goes down" : "The weight goes up"} once all ${n} reach ${p.repsMax} reps` });
       }
     }
     if (JSON.stringify(next) !== JSON.stringify(sets)) numbersChanged = true;
     return { ...re, sets: next, missed };
   });
-  return { exercises: out, changes, numbersChanged };
+  return { exercises: out, changes, holds, numbersChanged };
 }
 
 /** One way a session differed from its routine, as the Finish screen and a finished workout's "Update the routine

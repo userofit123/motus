@@ -8,8 +8,9 @@ import type { NextChange } from "@motus/shared";
 export interface NextSet { key: number; lastKey?: number; label: string; kind: string; side: string | null; planned: string[]; did: string[]; next: string[]; trend: "up" | "down" | null; join?: boolean }
 /** a routine exercise whose numbers change next time (or that has a Progression change, or sets left unticked with
  * numbers typed in); `index` is its place in the workout, for "Go to exercise"; `note` says when the slot is new or
- * holds another exercise now ("Was: Bench press"); `assisted`: the weight is help, so up means less of it */
-export interface NextGroup { id: string; index: number; name: string; note?: string; sets: NextSet[]; change?: NextChange; unticked: boolean; assisted: boolean }
+ * holds another exercise now ("Was: Bench press"); `hold` why the weight stays though every set done reached the top
+ * (NextHold); `assisted`: the weight is help, so up means less of it */
+export interface NextGroup { id: string; index: number; name: string; note?: string; sets: NextSet[]; change?: NextChange; hold?: string; unticked: boolean; assisted: boolean }
 /** an exercise that stays as it is, with the routine's numbers in short ("3 × 20 kg × 10") */
 export interface NextSame { id: string; name: string; fixed: boolean; sets: string }
 </script>
@@ -19,6 +20,7 @@ export interface NextSame { id: string; name: string; fixed: boolean; sets: stri
 // columns, so it never reads as one number: what the routine planned before this workout, what you did, and next time
 // (today's numbers, then Progression). A weight change gets its own row saying what changes and why in plain words
 // (what you did against the plan); a Suggest one has its Apply switch, off to start with: nothing applies unasked.
+// Every set at the top with the weight staying (Progression off, or sets of the routine not done) gets a row saying why.
 // Sets left unticked with numbers typed are pointed out, with a way back to the exercise. The exercises that stay the same fold into one line at the bottom.
 import { computed, ref } from "vue";
 import { useWorkout } from "./useWorkout";
@@ -81,6 +83,13 @@ const joinCls = (g: NextGroup, k: number) => sideJoinCls(g.sets, g.sets.map((x) 
         <span v-if="g.change.mode === 'auto'" class="mchip" :class="g.change.direction === 'up' ? 'pos' : 'neg'">Saved on finish</span>
         <span v-else class="nt-ap"><span class="tiny">Apply</span><span class="tg"><input type="checkbox" :checked="accepted.includes(g.id)" :aria-label="applyLabel(g.change, g)" @change="toggle(g.id, ($event.target as HTMLInputElement).checked)" /></span></span>
       </component>
+      <div v-if="g.hold" class="tgl nt-chg">
+        <span class="bi sg"><Icon name="info" :size="16" /></span>
+        <div class="grow" style="min-width:0">
+          <div class="t">{{ g.assisted ? "Same assistance next time" : "Same weight next time" }}</div>
+          <div class="s">{{ g.hold }}</div>
+        </div>
+      </div>
       <div v-if="g.unticked" class="nt-note">
         <Icon name="info" :size="16" />
         <span class="grow">Sets you didn't tick won't be saved</span>

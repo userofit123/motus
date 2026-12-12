@@ -165,10 +165,11 @@ const nextTime = computed(() => {
       sets.forEach((x, k) => { x.join = !!joins[x.key] && sets[k + 1]?.key === x.key + 1; });
     }
     const change = item.id ? plan.value.changes.find((c) => c.routineExerciseId === item.id) : undefined;
+    const hold = item.id ? plan.value.holds.find((h) => h.routineExerciseId === item.id)?.reason : undefined;
     const unticked = !!e && typedUnticked(e);
     if (e) listed.add(index);
     const id = item.id ?? e?.id ?? `new-${i}`;
-    if (sets.length || change || unticked || note) groups.push({ id, index, name, note, sets, change, unticked, assisted: t === "assisted" });
+    if (sets.length || change || hold || unticked || note) groups.push({ id, index, name, note, sets, change, hold, unticked, assisted: t === "assisted" });
     else unchanged.push({ id, name, fixed: !!item.fixed, sets: setsText(after.sets as RSet[], t) });
   });
   // exercises outside the routine lose their unticked sets too

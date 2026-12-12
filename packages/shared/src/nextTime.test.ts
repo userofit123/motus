@@ -57,6 +57,31 @@ describe("planNext", () => {
     expect(planNext([slot()], done([at(20, 12), at(20, 11)]), D).changes).toEqual([]);
   });
 
+  it("M-304: cable hammer curls, 2 to-failure sets 30 kg x 6 planned, 30x10 and 30x8 done, 6-8 reps, Progression on", () => {
+    const A = { ...D, mode: "auto" as const };
+    const fail = (n: number) => Array.from({ length: n }, () => rs({ kind: "failure", weightKg: 30, reps: 6 }));
+    const today = () => done([at(30, 10, { kind: "failure" }), at(30, 8, { kind: "failure" })]);
+    const own = { repsMin: 6, repsMax: 8 };
+    // the routine as the screenshot shows it, 2 sets: every set at the top, so heavier (35 kg x 6) is saved
+    const two = planNext([slot({ progression: own, sets: fail(2) })], today(), A);
+    expect(view(two.exercises[0]!.sets)).toEqual([["failure", 35, 6], ["failure", 35, 6]]);
+    expect(two.changes[0]).toMatchObject({ direction: "up", mode: "auto", fromKg: 30, toKg: 35 });
+    expect(two.holds).toEqual([]);
+    // the screenshot's numbers: 30x8 on both sets and no weight change. With Progression on, that is a routine with a
+    // third working set not done today: its 30 kg x 6 stays as planned (so the Next time sheet lists no row for it),
+    // the reps above 8 stop at 8, and going up waits for all 3 sets. Now the sheet says so
+    const three = planNext([slot({ progression: own, sets: fail(3) })], today(), A);
+    expect(view(three.exercises[0]!.sets)).toEqual([["failure", 30, 8], ["failure", 30, 8], ["failure", 30, 6]]);
+    expect(three.changes).toEqual([]);
+    expect(three.holds).toEqual([{ routineExerciseId: "re1", reason: "You reached the top of 6-8 on the 2 working sets you did, but the routine has 3. The weight goes up once all 3 reach 8 reps" }]);
+    // Progression off gives the same numbers, and says that instead
+    const off = planNext([slot({ progression: { ...own, mode: "off" }, sets: fail(2) })], today(), A);
+    expect(view(off.exercises[0]!.sets)).toEqual([["failure", 30, 8], ["failure", 30, 8]]);
+    expect(off.holds[0]!.reason).toBe("You did 8 or more reps on every set, the top of 6-8. Progression is off, so the weight only changes when you edit it");
+    // below the top on a set done: nothing to explain
+    expect(planNext([slot({ progression: own, sets: fail(3) })], done([at(30, 10, { kind: "failure" }), at(30, 7, { kind: "failure" })]), A).holds).toEqual([]);
+  });
+
   it("60 kg 6/5/4 at 6-12: nothing changes the first time; the planned reps stay on the missed sets", () => {
     const heavy = slot({ sets: [rs({ weightKg: 60, reps: 6 }), rs({ weightKg: 60, reps: 6 }), rs({ weightKg: 60, reps: 6 })] });
     const r = planNext([heavy], done([at(60, 6), at(60, 5), at(60, 4)]), D);
