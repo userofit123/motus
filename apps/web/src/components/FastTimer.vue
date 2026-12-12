@@ -24,7 +24,7 @@ const label = computed(() => (g.value.reached ? `Fasted ${fmt.value.dur(g.value.
       <Ring aria-hidden="true" :pct="Math.min(1, g.pct)" :size="small ? 116 : 200" :stroke="small ? 9 : 12" />
       <span class="ft-in" aria-hidden="true">
         <small>{{ g.reached ? "Length reached" : "Time left" }}</small>
-        <b class="num">{{ g.reached ? `+${hms(g.over)}` : hms(g.left) }}</b>
+        <b class="num" :class="{ long: (g.reached ? g.over : g.left) >= 36000 }">{{ g.reached ? `+${hms(g.over)}` : hms(g.left) }}</b>
         <small>{{ Math.floor(g.pct * 100) }}% of {{ len }}</small>
       </span>
     </span>
@@ -56,7 +56,9 @@ const label = computed(() => (g.value.reached ? `Fasted ${fmt.value.dur(g.value.
 /* small: the ring on the left, the stats as label-left value-right rows beside it with a thin line between, then the slot */
 .ft.ft-sm { flex-direction: row; align-items: center; }
 .ft.ft-sm .ft-in b { font-size: 21px; letter-spacing: -.3px; }
-.ft.ft-sm .ft-in small { font-size: var(--fs-xs); }
+.ft.ft-sm .ft-in { padding-inline: 12px; box-sizing: border-box; }
+.ft.ft-sm .ft-in b.long { font-size: 17px; }
+.ft.ft-sm .ft-in small { font-size: 10px; white-space: nowrap; }
 .ft-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--hg); align-items: flex-start; }
 .ft.ft-sm .ft-row { display: flex; flex-direction: column; max-width: none; }
 .ft.ft-sm .ft-row > div { flex-direction: row; justify-content: space-between; align-items: baseline; gap: 8px; padding: calc(var(--tdy) / 2) 0; text-align: start; }
