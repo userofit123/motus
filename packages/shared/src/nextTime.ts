@@ -247,7 +247,7 @@ export function planNext<R extends RoutineItemLike>(exercises: R[], w: { exercis
         // some sets reached the top and some didn't (or weren't ticked): the weight stays until all of them do. Said in
         // counts of the routine's sets, which the Next time sheet lists each with what you did, so nothing is guessed
         const top = dec.filter((x) => done(x) >= p.repsMax).length, n = working.length;
-        if (top > 0) holds.push({ routineExerciseId: re.id!, reason: `${top} of your ${n} sets reached ${p.repsMax} reps, the top of ${range(p)}. ${assisted ? "The assistance goes down" : "The weight goes up"} once all ${n} do` });
+        if (top > 0) holds.push({ routineExerciseId: re.id!, reason: `${top} of the routine's ${n} sets reached ${p.repsMax} reps, the top of ${range(p)}. ${assisted ? "The assistance goes down" : "The weight goes up"} once all ${n} do` });
       }
     }
     if (JSON.stringify(next) !== JSON.stringify(sets)) numbersChanged = true;

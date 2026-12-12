@@ -72,11 +72,11 @@ describe("planNext", () => {
     const three = planNext([slot({ progression: own, sets: fail(3) })], done([at(30, 10, { kind: "failure" }), at(30, 8, { kind: "failure" }), at(30, 6, { kind: "failure" })]), A);
     expect(view(three.exercises[0]!.sets)).toEqual([["failure", 30, 8], ["failure", 30, 8], ["failure", 30, 6]]);
     expect(three.changes).toEqual([]);
-    expect(three.holds).toEqual([{ routineExerciseId: "re1", reason: "2 of your 3 sets reached 8 reps, the top of 6-8. The weight goes up once all 3 do" }]);
+    expect(three.holds).toEqual([{ routineExerciseId: "re1", reason: "2 of the routine's 3 sets reached 8 reps, the top of 6-8. The weight goes up once all 3 do" }]);
     // a third set not ticked: the same words, as the sheet's table shows which set it was
-    expect(planNext([slot({ progression: own, sets: fail(3) })], today(), A).holds[0]!.reason).toBe("2 of your 3 sets reached 8 reps, the top of 6-8. The weight goes up once all 3 do");
+    expect(planNext([slot({ progression: own, sets: fail(3) })], today(), A).holds[0]!.reason).toBe("2 of the routine's 3 sets reached 8 reps, the top of 6-8. The weight goes up once all 3 do");
     // one set at the top of three
-    expect(planNext([slot({ progression: own, sets: fail(3) })], done([at(30, 10, { kind: "failure" }), at(30, 7, { kind: "failure" })]), A).holds[0]!.reason).toBe("1 of your 3 sets reached 8 reps, the top of 6-8. The weight goes up once all 3 do");
+    expect(planNext([slot({ progression: own, sets: fail(3) })], done([at(30, 10, { kind: "failure" }), at(30, 7, { kind: "failure" })]), A).holds[0]!.reason).toBe("1 of the routine's 3 sets reached 8 reps, the top of 6-8. The weight goes up once all 3 do");
     // Progression off gives the same numbers, and says that instead
     const off = planNext([slot({ progression: { ...own, mode: "off" }, sets: fail(2) })], today(), A);
     expect(view(off.exercises[0]!.sets)).toEqual([["failure", 30, 8], ["failure", 30, 8]]);

@@ -134,7 +134,8 @@ const nextTime = computed(() => {
     const hold = item.id ? plan.value.holds.find((h) => h.routineExerciseId === item.id)?.reason : undefined;
     // planned: where the routine started each set before; did: today's ticked set in its place; next: where next time
     // starts it. `same`: planned and next read the same. An exercise with anything to show lists every set it has, the
-    // unchanged ones too, so a set you did never goes missing from the table
+    // unchanged ones too, then any ticked set the routine has no place for (a 4th set, a warm-up or drop it doesn't have)
+    // with "-" planned and next, so a set you did never goes missing from the table
     const rows = aft.map((x, j): NextSet => {
       const b = before[j];
       const planned = b ? numbersParts(b, t) : ["-"], next = numbersParts(x, t);
@@ -145,6 +146,11 @@ const nextTime = computed(() => {
       const delta = base != null && x.weightKg != null ? (x.weightKg - base) * (t === "assisted" ? -1 : 1) : 0;
       const same = (b ? setText(b, t) : "-") === setText(x, t);
       return { key: j, label: setLabel(aft, j, sides), kind: x.kind, side: sides ? x.side ?? null : null, planned, did: done, next, trend: delta > 0 ? "up" : delta < 0 ? "down" : null, same };
+    });
+    const extra = (e?.sets ?? []).filter((s) => s.done && !placed.includes(s));
+    extra.forEach((s, k) => {
+      const all = [...aft, ...extra];
+      rows.push({ key: aft.length + k, label: setLabel(all, aft.length + k, sides), kind: s.kind, side: sides ? s.side ?? null : null, planned: ["-"], did: numbersParts(s, t), next: ["-"], trend: null, same: false });
     });
     const fresh = rows.some((r) => !r.same);
     // a run of numbered working sets in a row reading the same folds into one row, "1-6", like the routine's sets in
