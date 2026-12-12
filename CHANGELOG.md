@@ -2,6 +2,13 @@
 
 The top entry's version is the one the release workflow publishes. Add a new `## [x.y.z]` section to release.
 
+## [0.1.51] - 2026-12-12
+
+- The Fasting schedule now says the times: when each fast starts and ends, the eating window, and when the next fast ends.
+- The running fast shows the same countdown ring as the Fasting page, with its times lined up neatly.
+- A fast that hasn't started yet says "Scheduled from" its start time.
+- Settings has a tidier "Your setup" card, and fasting uses the same wording everywhere.
+
 ## [0.1.50] - 2026-12-12
 
 - Fasting is new. Start a fast from the + sheet, from More's Log list or from the Home card; a bar at the bottom of other screens shows the running fast and when it ends. Only one fast runs at a time, and you can edit a fast's times afterwards.
