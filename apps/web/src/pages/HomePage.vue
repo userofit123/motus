@@ -112,7 +112,7 @@ const fastPh = computed(() => {
   if (!f) return null;
   const n = fastPhaseNow(f, fastNow.value), F = fmt.value;
   return { times: fastPhaseTimes(fastSeconds(f, fastNow.value)),
-    line: [n.phase.name, `${F.dur(n.inSec, true)} in`, n.next ? `${n.next.name} at ${fastWhenAt(F, n.nextAt!, fastNow.value)}` : "the last phase"].join(" · ") };
+    line: [n.phase.name, `${F.dur(n.inSec, true)} in it`, n.next ? `${n.next.name} from ${fastWhenAt(F, n.nextAt!, fastNow.value)}` : "The last phase"].join(" · ") };
 });
 const fastWindow = computed(() => { const f = fa.running.value ?? nextFastWindow(s.value.fastSchedule, s.value.fastWindow, fa.last.value); return fastPlanName(f.plan, f.targetH); });
 // "14:05" today, "Tue 14:05" on another day (as the Fasting page)
