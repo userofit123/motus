@@ -72,7 +72,8 @@ export function useActivityFigures() {
   };
 }
 // fasting (feature "fasting"): the running fast first, then the finished ones, newest first
-export const useFasts = () => useQuery({ queryKey: ["fasts"], queryFn: () => api.get<Fast[]>("/fasts") });
+// enabled: the shell and the quick menu ask only while the feature is on
+export const useFasts = (enabled: MaybeRef<boolean | undefined> = true) => useQuery({ queryKey: ["fasts"], queryFn: () => api.get<Fast[]>("/fasts"), enabled: computed(() => !!unref(enabled)) });
 export const useBody = (kind?: string) => useQuery({ queryKey: ["body", kind ?? "all"], queryFn: () => api.get("/body", { kind }) });
 export const useSchedules = () => useQuery({ queryKey: ["schedules"], queryFn: () => api.get("/schedules") });
 export const useTemplates = () => useQuery({ queryKey: ["static", "templates"], queryFn: () => api.get("/templates"), staleTime: Infinity });

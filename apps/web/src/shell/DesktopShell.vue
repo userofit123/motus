@@ -9,6 +9,7 @@ import { useMe, useSettings } from "../api/queries";
 import Icon from "../components/Icon.vue";
 import Logo from "./Logo.vue";
 import MiniBar from "./MiniBar.vue";
+import { useFastBar } from "../core/fasting";
 import SyncPill from "./SyncPill.vue";
 import { useActive } from "../api/queries";
 import UpdateButton from "./UpdateButton.vue";
@@ -66,8 +67,9 @@ const acctMenu = computed(() => [
 const active = useActive();
 // the running workout, set up once at start, so its notification's buttons work on any page, also after a reload
 useWorkout();
-// how many running-session bars float at the bottom (the workout, a recording, the interval timer), so the page leaves room for them
-const bars = computed(() => route.name === "workout" ? 0 : (active.data.value ? 1 : 0) + (recording.value && route.name !== "record" ? 1 : 0) + (ivRunning.value && route.name !== "timer" ? 1 : 0));
+// how many running-session bars float at the bottom (the workout, a recording, the interval timer, a fast), so the page leaves room for them
+const { show: showFast } = useFastBar();
+const bars = computed(() => route.name === "workout" ? 0 : (active.data.value ? 1 : 0) + (recording.value && route.name !== "record" ? 1 : 0) + (ivRunning.value && route.name !== "timer" ? 1 : 0) + (showFast.value ? 1 : 0));
 // Each page gets its own <Suspense> (keyed by page): the page waits for its data inside it (see loaded() in api/queries)
 // and comes in whole. One Suspense shared by all pages broke when a page was left before its data came: Vue then
 // mounted the next page late or not at all, so a tab tap while Home was still loading made later taps do nothing.
@@ -94,7 +96,7 @@ const arrived = (el: Element) => el.classList?.add("in");
         <button type="button" class="nb" :class="{ on: cur === 'settings' }" :aria-current="cur === 'settings' ? 'page' : undefined" @click="router.push(settings.to)"><span class="ic"><Icon :name="settings.icon" :size="22" /></span>{{ settings.label }}</button>
       </div>
     </nav>
-    <main :class="{ withbar: bars > 0, withbar2: bars > 1, withbar3: bars > 2 }"><MiniBar v-if="route.name === 'workout'" strip /><router-view v-slot="{ Component, route: r }"><Suspense :key="pageKey(r)"><Transition name="page" appear @after-enter="arrived"><component :is="Component" /></Transition></Suspense></router-view></main>
+    <main :class="{ withbar: bars > 0, withbar2: bars > 1, withbar3: bars > 2, withbar4: bars > 3 }"><MiniBar v-if="route.name === 'workout'" strip /><router-view v-slot="{ Component, route: r }"><Suspense :key="pageKey(r)"><Transition name="page" appear @after-enter="arrived"><component :is="Component" /></Transition></Suspense></router-view></main>
     <button v-if="route.name !== 'workout'" class="fab" aria-label="Start" title="Start a workout or activity (N)" @click="startOpen = true"><Icon name="plus" /></button>
     <MiniBar v-if="route.name !== 'workout'" />
     <SyncPill />

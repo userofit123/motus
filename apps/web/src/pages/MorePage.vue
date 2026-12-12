@@ -7,9 +7,11 @@ import { logSheet, bodySheet, dailySheet, activitySheet, appearanceOpen } from "
 import { useSettings, useMe, useHealthAvailable } from "../api/queries";
 import { andList } from "@motus/shared";
 import Icon from "../components/Icon.vue";
+import { useFastActions } from "../core/fasting";
 const router = useRouter();
 const s = useSettings();
 const me = useMe();
+const fa = useFastActions();
 const user = computed(() => me.data.value?.user);
 const initials = computed(() => (user.value?.displayName || user.value?.username || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join(""));
 // Sleep and Heart are Stats' tabs, listed here (the one tap to them on the phone) only once a band has handed that over
@@ -51,6 +53,7 @@ const PAGES = computed<[to: string, label: string, icon: string, hint: string][]
       <div class="li click" @click="bodySheet = true"><span class="bi sg"><Icon name="scale" :size="17" /></span><span class="grow t">Body weight</span><Icon name="plus" :size="16" class="muted" /></div>
       <div v-if="s.features.measurements" class="li click" @click="bodySheet = 'tape'"><span class="bi sg"><Icon name="target" :size="17" /></span><span class="grow t">Measurements</span><Icon name="plus" :size="16" class="muted" /></div>
       <div v-if="s.features.steps || s.features.dailyLog" class="li click" @click="dailySheet = true"><span class="bi sg"><Icon :name="s.features.steps ? 'steps' : 'moon'" :size="17" /></span><span class="grow t">{{ s.features.dailyLog ? "Daily log" : "Steps" }}</span><Icon name="plus" :size="16" class="muted" /></div>
+      <div v-if="s.features.fasting" class="li click" @click="fa.running.value ? fa.end() : fa.startLast()"><span class="bi sg"><Icon name="clock" :size="17" /></span><span class="grow t">{{ fa.running.value ? "End fast" : "Start fasting" }}</span><Icon :name="fa.running.value ? 'check' : 'plus'" :size="16" class="muted" /></div>
     </div>
 
     <div class="sh"><h2>App</h2></div>

@@ -3,14 +3,15 @@
 // They may run at the same time (a walk to the gym, then the workout with intervals), so each gets its own bar with its
 // own clock, and tapping one opens it. Each bar hides on its own page. `strip`: only the recording and the timer, as slim
 // lines on the workout page, whose own bar at the bottom leaves no room for these.
-import { computed } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useActive, useActivityTypes } from "../api/queries";
 import { rest, restLeft, restActive, elapsed } from "../workout/runtime";
 import { recording, recDistM, recElapsedS, recTypeName } from "../workout/recording";
 import { iv, ivPhases, ivNow, ivRunning, PHASE_NAME } from "../workout/intervals";
 import { useFmt } from "../core/format";
-import { clock } from "@motus/shared";
+import { clock, fastPlanName, fastSeconds } from "@motus/shared";
+import { useFastBar } from "../core/fasting";
 import Icon from "../components/Icon.vue";
 import { useSettings } from "../api/queries";
 import { useLiveHr } from "../native/health";
@@ -23,8 +24,18 @@ const route = useRoute(), router = useRouter();
 const showW = computed(() => !props.strip && !!active.data.value && route.name !== "workout");
 const showR = computed(() => !!recording.value && route.name !== "record");
 const showI = computed(() => ivRunning.value && route.name !== "timer");
+// a fast under way (M-301): the time so far against its length; it runs for hours, so its clock needs no more than minutes
+const { running: fast, show: showF } = useFastBar();
+const fastNow = ref(Date.now());
+let fastTick: ReturnType<typeof setInterval> | undefined;
+watch(showF, (on) => { clearInterval(fastTick); if (on) { fastNow.value = Date.now(); fastTick = setInterval(() => (fastNow.value = Date.now()), 1000); } }, { immediate: true });
+onBeforeUnmount(() => clearInterval(fastTick));
+const fastSoFar = computed(() => (fast.value ? fastSeconds(fast.value, fastNow.value) : 0));
+const fastDone = computed(() => !!fast.value && fastSoFar.value >= fast.value.targetH * 3600);
+const fastTo = computed(() => (fast.value ? `${fastDone.value ? "Length reached · " : ""}of ${fast.value.targetH} h` : ""));
+const fastGo = () => router.push(`/fasting/${fast.value!.id}`);
 // two or more bars on a phone take less room each
-const two = computed(() => [showW.value, showR.value, showI.value].filter(Boolean).length > 1);
+const two = computed(() => [showW.value, showR.value, showI.value, showF.value].filter(Boolean).length > 1);
 const recType = computed(() => (types.data.value ?? []).find((x: any) => x.slug === recording.value?.type));
 const recIcon = computed(() => recType.value?.icon ?? "walk");
 // the interval timer: the part it is in, the round, and the time left in that part
@@ -96,6 +107,17 @@ const recWhat = computed(() => (recType.value?.name ?? recTypeName()) + (recDist
           <div class="t ellipsis">{{ ivWhat }}</div>
         </div>
         <div class="mb-clock"><b>{{ ivLeft }}</b><span>{{ iv.pausedAt != null ? "Paused" : "Left" }}</span></div>
+        <Icon name="right" />
+      </div>
+    </Transition>
+    <Transition name="mb">
+      <div v-if="showF" class="minibar" role="button" :aria-label="`Fasting ${fastPlanName(fast!.plan, fast!.targetH)}: ${clock(fastSoFar)} ${fastTo}. Open it`" @click="fastGo">
+        <span class="mb-live"><Icon name="clock" :size="18" /></span>
+        <div class="grow" style="min-width:0">
+          <div class="k">Fasting</div>
+          <div class="t ellipsis">{{ fastPlanName(fast!.plan, fast!.targetH) }} · {{ fastTo }}</div>
+        </div>
+        <div class="mb-clock"><b>{{ clock(fastSoFar) }}</b><span>{{ fastDone ? "Reached" : "So far" }}</span></div>
         <Icon name="right" />
       </div>
     </Transition>
