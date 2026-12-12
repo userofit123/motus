@@ -13,12 +13,10 @@ import DotLine from "./DotLine.vue";
 
 const p = defineProps<{ fast: Fast; now: number; full?: boolean; hr?: [number, number][] }>();
 const fmt = useFmt();
-const LAST_FILL = 24 * 3600;
 const running = computed(() => !p.fast.endedAt);
 const at = computed(() => fastPhaseNow(p.fast, p.now));
 const times = computed(() => fastPhaseTimes(fastSeconds(p.fast, p.now)));
 const start = computed(() => Date.parse(p.fast.startedAt));
-const fill = (t: (typeof times.value)[number]) => Math.min(1, t.spent / ((t.to ?? t.from + LAST_FILL) - t.from));
 const range = (t: (typeof times.value)[number]) => (t.to == null ? `${t.from / 3600} h on` : `${t.from / 3600}-${t.to / 3600} h`);
 // the average heart rate during each phase the fast went through, from the band's samples
 const bpm = computed(() => times.value.map((t) => {
@@ -47,7 +45,7 @@ const pick = (i: number) => (open.value = open.value === i ? null : i);
     <div class="fph-strip" role="list">
       <button v-for="(t, i) in times" :key="t.phase.id" type="button" role="listitem" class="fph-step" :class="{ cur: i === at.i, on: open === i, ahead: !t.reached }" :aria-expanded="open === i"
         :aria-label="`${t.phase.name}, ${range(t)}${t.reached ? `, ${fmt.dur(t.spent, true)}` : ''}`" @click="pick(i)">
-        <span class="fph-bar"><span :style="{ width: `${fill(t) * 100}%` }" /></span>
+        <span class="fph-bar"><span :style="{ width: `${t.fill * 100}%` }" /></span>
         <span class="fph-nm">{{ t.phase.name }}</span>
         <small class="num">{{ t.from / 3600 }} h</small>
       </button>

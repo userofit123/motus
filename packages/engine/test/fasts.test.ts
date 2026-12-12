@@ -96,6 +96,40 @@ describe("fasts", () => {
     expect(b.until).toBe("2026-12-02T12:00:00.000Z");
     await call("DELETE", `/fasts/${f.id}`);
   });
+  it("sums up the heart rate in each phase over the fasts that ended in a period, in one go", async () => {
+    for (const f of await call("GET", "/fasts")) await call("DELETE", `/fasts/${f.id}`);
+    const at = (iso: string) => Date.parse(iso) / 1000;
+    // a 20 h fast from 18:00 on 3 Dec: digesting to 22:00, early fasting to 06:00, fat burning to 12:00, ketosis after
+    const a = await call("POST", "/fasts", { plan: "custom", targetH: 20, startedAt: "2026-12-03T18:00:00Z", endedAt: "2026-12-04T14:00:00Z" });
+    // a 13 h fast from 20:00 on 5 Dec: fat burning from 08:00 (its last hour)
+    const b = await call("POST", "/fasts", { plan: "custom", targetH: 13, startedAt: "2026-12-05T20:00:00Z", endedAt: "2026-12-06T09:00:00Z" });
+    // one that ended before the period: left out
+    const old = await call("POST", "/fasts", { plan: "16:8", startedAt: "2026-11-20T20:00:00Z", endedAt: "2026-11-21T12:00:00Z" });
+    await eng.db.admin.query("INSERT INTO hr_days (user_id, date, hr) VALUES ($1, '2026-11-21', $2), ($1, '2026-12-03', $3), ($1, '2026-12-04', $4), ($1, '2026-12-06', $5) ON CONFLICT (user_id, date) DO UPDATE SET hr = EXCLUDED.hr", [U,
+      JSON.stringify([[at("2026-11-21T08:00:00Z"), 100]]),
+      // before the fast, then digesting (from its very start) and a 0 that is no reading
+      JSON.stringify([[at("2026-12-03T17:55:00Z"), 120], [at("2026-12-03T18:00:00Z"), 80], [at("2026-12-03T21:55:00Z"), 70], [at("2026-12-03T23:00:00Z"), 0]]),
+      // early fasting from 22:00 (as above, at 23:00) - here 05:55; fat burning 06:00-12:00; ketosis 12:00 on; after its end
+      JSON.stringify([[at("2026-12-04T05:55:00Z"), 60], [at("2026-12-04T06:00:00Z"), 58], [at("2026-12-04T11:00:00Z"), 62], [at("2026-12-04T13:55:00Z"), 56], [at("2026-12-04T14:00:00Z"), 90]]),
+      // the second fast: early fasting, then fat burning in its last hour
+      JSON.stringify([[at("2026-12-06T02:00:00Z"), 64], [at("2026-12-06T08:30:00Z"), 50]])]);
+    const r = await eng.handle({ method: "GET", path: "/fasts/phase-heart", query: { from: "2026-12-01T00:00:00Z", to: "2026-12-10T00:00:00Z" }, userId: U });
+    expect(r.status).toBe(200);
+    const h = r.body as any;
+    expect(h.phases.map((p: any) => p.id)).toEqual(["fed", "early", "fat", "ketosis", "autophagy"]);
+    expect(h.phases[0]).toEqual({ id: "fed", avg: 75, min: 70, max: 80, n: 2, fasts: 1 });
+    expect(h.phases[1]).toEqual({ id: "early", avg: 62, min: 60, max: 64, n: 2, fasts: 2 });
+    expect(h.phases[2]).toEqual({ id: "fat", avg: 57, min: 50, max: 62, n: 3, fasts: 2 });
+    expect(h.phases[3]).toEqual({ id: "ketosis", avg: 56, min: 56, max: 56, n: 1, fasts: 1 });
+    expect(h.phases[4]).toEqual({ id: "autophagy", avg: null, min: null, max: null, n: 0, fasts: 0 });
+    expect(h.all).toEqual({ avg: 63, min: 50, max: 80, n: 8, fasts: 2 });
+    // a period with fasts but no readings: nothing to show
+    const none = (await eng.handle({ method: "GET", path: "/fasts/phase-heart", query: { from: "2026-12-07T00:00:00Z", to: "2026-12-10T00:00:00Z" }, userId: U })).body as any;
+    expect(none.all).toBeNull();
+    expect(none.phases.every((p: any) => p.n === 0)).toBe(true);
+    for (const f of [a, b, old]) await call("DELETE", `/fasts/${f.id}`);
+    await eng.db.admin.query("DELETE FROM hr_days WHERE user_id = $1", [U]);
+  });
   it("reads a running fast up to now, and has nothing to show without band data", async () => {
     const f = await call("POST", "/fasts", { plan: "16:8", startedAt: hoursAgo(3) });
     const now = Date.now() / 1000;

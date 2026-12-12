@@ -28,6 +28,7 @@ describe("fast phases", () => {
     expect(t.map((x) => x.reached)).toEqual([true, true, true, false, false]);
     expect(t.reduce((a, x) => a + x.spent, 0)).toBe(14 * H);
     expect(t[4]!.to).toBeNull();
+    expect(t.map((x) => x.fill)).toEqual([1, 1, 2 / 6, 0, 0]);
   });
   it("a short fast never leaves the first phase", () => {
     const t = fastPhaseTimes(2 * H);

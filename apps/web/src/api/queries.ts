@@ -77,6 +77,11 @@ export const useFasts = (enabled: MaybeRef<boolean | undefined> = true) => useQu
 // the fasts reaching into a period (Stats → Fasting), up to 5000 (the server keeps 500 for a plain list): the list above holds only the newest 100
 export const useFastsIn = (range: MaybeRef<{ from?: string; to?: string }>, enabled: MaybeRef<boolean | undefined> = true) => useQuery({ queryKey: computed(() => ["fasts", unref(range)]),
   queryFn: () => { const r = unref(range); return api.get<Fast[]>("/fasts", { from: r.from ?? new Date(0).toISOString(), to: r.to ?? new Date(Date.now() + 86400000).toISOString(), limit: 5000 }); }, enabled: computed(() => !!unref(enabled)) });
+/** The heart rate in each fasting phase over the fasts that ended in a period (Stats → Fasting), summed up by the server;
+ *  filed under "stats" so a fast or a band import updates it */
+export interface PhaseHeart { avg: number | null; min: number | null; max: number | null; n: number; fasts: number }
+export const useFastPhaseHeart = (range: MaybeRef<{ from?: string; to?: string }>, enabled: MaybeRef<boolean | undefined> = true) => useQuery({ queryKey: computed(() => ["stats", "fast-heart", unref(range)]),
+  queryFn: () => api.get<{ all: PhaseHeart | null; phases: (PhaseHeart & { id: string })[] }>("/fasts/phase-heart", unref(range)), enabled: computed(() => !!unref(enabled)) });
 export const useBody = (kind?: string) => useQuery({ queryKey: ["body", kind ?? "all"], queryFn: () => api.get("/body", { kind }) });
 export const useSchedules = () => useQuery({ queryKey: ["schedules"], queryFn: () => api.get("/schedules") });
 export const useTemplates = () => useQuery({ queryKey: ["static", "templates"], queryFn: () => api.get("/templates"), staleTime: Infinity });

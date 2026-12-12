@@ -5,7 +5,7 @@
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { GROUPS, muscleName, weekStartOf, weekStartDate, daysIntoWeek, weekdayOrder, statsPeriod, STATS_PERIODS, ymd, type StatsPeriod, WEEKLY_SET_RANGE, num, percentChange, isTraining, fastPeriod, fastPlanName } from "@motus/shared";
-import { useStats, useHealthScores, useReadiness, useSettings, useAchievements, useGoals, useHealthAvailable, useTypeName, useActivityFigures, useFastsIn, loaded } from "../api/queries";
+import { useStats, useHealthScores, useReadiness, useSettings, useAchievements, useGoals, useHealthAvailable, useTypeName, useActivityFigures, useFastsIn, useFastPhaseHeart, loaded } from "../api/queries";
 import { useFmt, unitOf, localYmd, activityIcon } from "../core/format";
 import { startOpen } from "../core/ui";
 import { fromWhere, useDevice } from "../native/health";
@@ -24,6 +24,7 @@ import FilterPanel from "../components/FilterPanel.vue";
 import FilterRow from "../components/FilterRow.vue";
 import LearnButton from "../components/learn/LearnButton.vue";
 import FastPhaseStats from "../components/FastPhaseStats.vue";
+import FastPhaseHeart from "../components/FastPhaseHeart.vue";
 import FeelScale from "../components/FeelScale.vue";
 import { feelRated } from "../core/fasting";
 import SleepTab, { type SleepView } from "../components/stats/SleepTab.vue";
@@ -197,6 +198,8 @@ const avgOf = (pts: { y: number }[]) => pts.reduce((t, p) => t + p.y, 0) / Math.
 // a fast is nutrition, so it has its own tab and is never in the training numbers above
 const fastQ = useFastsIn(range, fastOn), fastPrevQ = useFastsIn(prevRange, computed(() => fastOn.value && !!per.value.prevFrom));
 const FP = computed(() => { const p = per.value; return fastPeriod(fastQ.data.value ?? [], p.from?.getTime() ?? null, p.to?.getTime() ?? null, Date.now(), s.value.fastSchedule); });
+// the heart rate in each phase over the same fasts, summed up by the server; only with a band's heart rate series
+const fastHeartQ = useFastPhaseHeart(range, computed(() => fastOn.value && !!avail.data.value?.hrDay));
 const FPP = computed(() => { const p = per.value; return p.prevFrom ? fastPeriod(fastPrevQ.data.value ?? [], p.prevFrom.getTime(), p.prevTo!.getTime(), Date.now()) : null; });
 const fastChange = (k: "count" | "totalH") => { const pc = percentChange(FP.value[k], FPP.value?.[k]); return pc && `${pc} vs previous`; };
 // each week's fasts and hours, by the week a fast ended in, on the same weeks as Overview's charts
@@ -322,6 +325,7 @@ watch([() => avail.data.value, () => scoresQ.data.value, () => readyQ.data.value
           <div class="card stat"><div class="lbl"><span class="bi"><Icon name="bolt" :size="15" /></span>Energy</div><FeelScale :value="FP.energy" :lo="FP.energyLo" :hi="FP.energyHi" /><div class="sub">{{ FP.energy == null ? "Rate it when you end a fast" : feelRated(FP.energyN, FP.energyLo, FP.energyHi) }}</div></div>
         </div>
         <FastPhaseStats class="spt" :st="FP.phases" />
+        <FastPhaseHeart v-if="avail.data.value?.hrDay && fastHeartQ.data.value" class="spt" :hr="fastHeartQ.data.value" />
         <div class="grid g2 spt">
           <div class="card"><div class="lbl hgap">Hours fasted per week</div><BarChart :bars="fastWeeks.slice(-16).map((w) => ({ label: wlabel(w.week).split(' ')[0]!, full: wlabel(w.week), group: monthOf(w.week), value: Math.round(w.h * 10) / 10 }))" :height="170" :fmt="(v) => `${fmt.num(v, 0)} h`" /></div>
           <div class="card"><div class="lbl hgap">Hours per fast</div><LineChart :points="FP.each.map((f) => ({ x: new Date(f.endedAt).getTime(), y: Math.round(f.h * 10) / 10, id: f.id, label: `${fastPlanName(f.plan, f.targetH)} fast` }))" :height="170" :fmt="(v) => `${fmt.num(v, 0)} h`" @pick="(id) => router.push(`/fasting/${id}`)" /></div>

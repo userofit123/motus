@@ -30,10 +30,16 @@ export const fastPhaseAt = (sec: number) => {
   return i;
 };
 
+// the last phase runs on: a strip fills its step over this long
+const LAST_FILL = 24 * 3600;
 /** Seconds spent in each phase by a fast that has lasted `sec` seconds, one per phase (0 for a phase not reached), and
- *  each phase's start and end in seconds from the fast's start (end null for the last, which runs on). */
+ *  each phase's start and end in seconds from the fast's start (end null for the last, which runs on); fill: how much of
+ *  its step a phase strip fills (0-1; the last fills over 24 h). */
 export const fastPhaseTimes = (sec: number) =>
-  FAST_PHASES.map((p, i) => ({ phase: p, from: startS(i), to: Number.isFinite(endS(i)) ? endS(i) : null, spent: Math.max(0, Math.min(sec, endS(i)) - startS(i)), reached: i <= fastPhaseAt(sec) }));
+  FAST_PHASES.map((p, i) => {
+    const from = startS(i), end = endS(i), spent = Math.max(0, Math.min(sec, end) - from);
+    return { phase: p, from, to: Number.isFinite(end) ? end : null, spent, reached: i <= fastPhaseAt(sec), fill: Math.min(1, spent / ((Number.isFinite(end) ? end : from + LAST_FILL) - from)) };
+  });
 
 /** Where a fast stands in its phases at `now` (an ended fast where it ended): the phase it is in, the seconds in it so far,
  *  and when the next one starts (ms; null past the last). */

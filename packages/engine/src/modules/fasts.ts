@@ -1,7 +1,7 @@
 // Fasting (optional feature "fasting", M-301): start a fast against a window (16:8, OMAD, hours of your own), end it,
 // fix its times afterwards, or delete it. One fast runs at a time. A fast is nutrition, not training: nothing here
 // touches workouts, activities or the training and activity scores.
-import { FAST_PLANS, CUSTOM_FAST, FAST_MIN_H, FAST_MAX_H, FAST_AUTO_LOGGED } from "@motus/shared";
+import { FAST_PLANS, CUSTOM_FAST, FAST_MIN_H, FAST_MAX_H, FAST_AUTO_LOGGED, FAST_PHASES } from "@motus/shared";
 import type { Router } from "../router";
 import type { Sql } from "../db";
 import { camel, id, oneOf, numOrNull, intOrNull, isoTime, tzOf } from "../util";
@@ -47,6 +47,26 @@ export function fastRoutes(r: Router) {
     const limit = Math.min(span ? 5000 : 500, Math.max(1, Number(qs.limit) || 100));
     return (await q.query(`SELECT * FROM fasts ${span ? "WHERE started_at < $3 AND coalesce(ended_at,'infinity') > $2" : ""} ORDER BY (ended_at IS NULL) DESC, started_at DESC LIMIT $1`,
       [limit, ...(span ?? [])])).rows.map((x: any) => camel(x));
+  });
+  // The heart rate in each phase over the fasts that ended in a period (Stats → Fasting; from and to, else all time), in
+  // one query: the band's 5-minute series (hr_days) cut to each fast's time, each reading put in the phase the fast was
+  // in then (a phase runs from its start to the next one's, as the fast's own page counts it), 0 bpm left out. Per
+  // phase: the average, lowest and highest reading, how many readings and from how many fasts; all: the same over every
+  // phase (fasts: how many of the period's fasts had any).
+  r.get("/fasts/phase-heart", async ({ q }, _p, _b, qs) => {
+    const from = qs.from ? isoTime(qs.from) : new Date(0).toISOString(), to = qs.to ? isoTime(qs.to) : new Date(Date.now() + 86400000).toISOString();
+    const starts = FAST_PHASES.slice(1).map((p) => p.fromH * 3600);
+    const rows = (await q.query(
+      `WITH f AS (SELECT id, started_at, ended_at, extract(epoch FROM started_at) AS a, extract(epoch FROM ended_at) AS b
+         FROM fasts WHERE ended_at IS NOT NULL AND ended_at >= $1 AND ended_at < $2),
+       s AS (SELECT f.id, (e->>1)::numeric AS v, (SELECT count(*) FROM unnest($3::float8[]) x WHERE x <= (e->>0)::float8 - f.a) AS ph
+         FROM f JOIN hr_days h ON h.date BETWEEN (f.started_at - interval '1 day')::date AND (f.ended_at + interval '1 day')::date
+         CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(h.hr) = 'array' THEN h.hr ELSE '[]'::jsonb END) e
+         WHERE (e->>0)::float8 >= f.a AND (e->>0)::float8 < f.b AND (e->>1)::float8 > 0)
+       SELECT ph, round(avg(v))::int AS avg, round(min(v))::int AS min, round(max(v))::int AS max, count(*)::int AS n, count(DISTINCT id)::int AS fasts
+       FROM s GROUP BY GROUPING SETS ((ph), ())`, [from, to, starts])).rows as { ph: unknown; avg: number; min: number; max: number; n: number; fasts: number }[];
+    const at = (ph: number | null) => { const x = rows.find((r) => (r.ph == null ? null : Number(r.ph)) === ph); return x?.n ? { avg: x.avg, min: x.min, max: x.max, n: x.n, fasts: x.fasts } : null; };
+    return { all: at(null), phases: FAST_PHASES.map((p, i) => ({ id: p.id, ...(at(i) ?? { avg: null, min: null, max: null, n: 0, fasts: 0 }) })) };
   });
   // one fast (an old one the list's newest 100 no longer holds) and when the next one started, for the eating window
   r.get("/fasts/:id", async ({ q }, p) => {

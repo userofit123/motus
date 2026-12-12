@@ -4,7 +4,7 @@
 // (no reminder waiting, no goal due soon, no program running) stays away until it has; feature blocks need their feature.
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
-import { num, percentChange, weekStartDate, orderGoals, dismissalPatch, HOME_BLOCKS, GLANCE_RINGS, ageOf, stepsTarget, sleepRange, fastPlanName, fastSeconds, fastReached, fastProgress, fastStatus, nextFastWindow, type Goal, type HomeData, type HomeSuggestion, type HomePlan, type HomeRecord, type HomeGroup, type HomeWeek, type ScoreKey, type GlanceRing } from "@motus/shared";
+import { num, percentChange, weekStartDate, orderGoals, dismissalPatch, HOME_BLOCKS, GLANCE_RINGS, ageOf, stepsTarget, sleepRange, fastPlanName, fastSeconds, fastReached, fastProgress, fastStatus, nextFastWindow, fastPhaseNow, fastPhaseTimes, type Goal, type HomeData, type HomeSuggestion, type HomePlan, type HomeRecord, type HomeGroup, type HomeWeek, type ScoreKey, type GlanceRing } from "@motus/shared";
 import { useCalendar, useHome, useSettings, saveSettings, useAchievements, useGoals, useHealthAvailable, useHealthDay, useReadiness, useHealthScores, useSleep, useDaily, useTypeName, loaded, type HealthAvailable, type ReadinessPart, type ReadinessBuilding } from "../api/queries";
 import { api } from "../api/client";
 import { invalidate, queryClient } from "../api/live";
@@ -106,6 +106,14 @@ const fastNow = useFastClock((t) => !!fa.running.value || (fa.on.value && fastSt
 const fastSt = computed(() => (fa.on.value ? fastStatus(s.value.fastSchedule, fa.list.value, fastNow.value) : null));
 // the running fast as its timer shows it: time left (or past its length), when it ends and when it started
 const fastP = computed(() => (fa.running.value ? fastProgress(fa.running.value, fastNow.value) : null));
+// its phases (M-313): the one it is in with the time in it and when the next starts, and the five as a small strip
+const fastPh = computed(() => {
+  const f = fa.running.value;
+  if (!f) return null;
+  const n = fastPhaseNow(f, fastNow.value), F = fmt.value;
+  return { times: fastPhaseTimes(fastSeconds(f, fastNow.value)),
+    line: [n.phase.name, `${F.dur(n.inSec, true)} in`, n.next ? `${n.next.name} at ${fastWhenAt(F, n.nextAt!, fastNow.value)}` : "the last phase"].join(" · ") };
+});
 const fastWindow = computed(() => { const f = fa.running.value ?? nextFastWindow(s.value.fastSchedule, s.value.fastWindow, fa.last.value); return fastPlanName(f.plan, f.targetH); });
 // "14:05" today, "Tue 14:05" on another day (as the Fasting page)
 
@@ -716,6 +724,9 @@ await loaded(home, ach, avail, hDay, ready, nightsQ, dailyQ, todayCal);
             <div class="grow" style="min-width:0"><div class="big">{{ fmt.dur(fastP.reached ? fastP.over : fastP.left, true) }}<small>{{ fastP.reached ? `past ${fmt.num(fa.running.value.targetH, 1)} h` : "left to fast" }}</small></div>
               <div class="tiny ellipsis">{{ `${fastP.reached ? "Reached" : "Ends"} ${fastWhenAt(fmt, fastP.endsAt, fastNow)} · Started ${fastWhenAt(fmt, fastP.startedAt, fastNow)}` }}</div></div>
             <button class="btn s o keep over" :disabled="fa.busy.value" @click="fa.end()">End</button></div>
+          <div v-if="fastPh" class="fphs">
+            <span class="fphs-s" aria-hidden="true"><span v-for="(t, i) in fastPh.times" :key="t.phase.id"><span :style="{ width: `${t.fill * 100}%` }" /></span></span>
+            <div class="tiny ellipsis">{{ fastPh.line }}</div></div>
           <div v-else-if="fastSt" class="row">
             <Ring :pct="Math.min(1, (fastNow - fastSt.from) / (fastSt.until - fastSt.from))" :size="40" />
             <div class="grow" style="min-width:0"><div class="big">{{ fmt.dur(Math.max(0, Math.round((fastSt.until - fastNow) / 1000)), true) }}<small>{{ fastSt.kind === "fast" ? "left to fast" : "left to eat" }}</small></div>
@@ -865,6 +876,12 @@ html.phone .hgrid .sz-m { grid-column: 1 / -1; }
 /* a block: its header row (icon, title, its one link), then its content spaced by the header gap */
 .hb { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .hb > .ch { margin-bottom: calc(var(--hg) - 4px); }
+/* the running fast's phases under its row: five equal steps filling as the fast goes (the Fasting timer's strip, small),
+   and the line saying which one it is in */
+.fphs { display: flex; flex-direction: column; gap: 4px; margin-top: calc(var(--hg) - 4px); }
+.fphs-s { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; }
+.fphs-s > span { height: 4px; border-radius: 2px; background: var(--s2); overflow: hidden; }
+.fphs-s > span > span { display: block; height: 100%; background: var(--acc); }
 .ch .lnk { font-size: var(--fs-sm); font-weight: 600; color: var(--acc); cursor: pointer; background: none; border: 0; display: inline-flex; align-items: center; gap: 2px; padding: 0; }
 .ch .lnk + .lnk { margin-inline-start: var(--hg); }
 .big { font-size: var(--fs-val); font-weight: 650; letter-spacing: -.8px; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
