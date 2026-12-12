@@ -10,10 +10,11 @@
 // button; a first-time person (no fasts, no schedule) gets a short card saying what the page is for and how to begin.
 // Round 4: no window picker here (one place to set it: Settings); a "Your setup" card sums up what is set there, and
 // hunger and energy show as a word over a scale with the 4 weeks' lowest and highest (FeelScale).
+// M-313: the running fast's phases under its timer, the deepest phase each past fast reached, and the 4 weeks' phases.
 // A fast is nutrition, not training: it shows here and in fasting goals, never in workouts, activities or their scores.
 import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import { nextFastWindow, fastPlanName, fastSeconds, fastReached, fastStatus, fastWeek, fastStreak, fastTrends, scheduledStarts, fromKg, type Fast } from "@motus/shared";
+import { nextFastWindow, fastPhaseNow, fastPlanName, fastSeconds, fastReached, fastStatus, fastWeek, fastStreak, fastTrends, scheduledStarts, fromKg, type Fast } from "@motus/shared";
 import { useFasts, useSettings, useMe, useBody, useGoals, loaded, useChange } from "../api/queries";
 import { api } from "../api/client";
 import { confirm } from "../core/ask";
@@ -26,6 +27,8 @@ import Menu from "../components/Menu.vue";
 import DatePicker from "../components/DatePicker.vue";
 import TimePicker from "../components/TimePicker.vue";
 import FastTimer from "../components/FastTimer.vue";
+import FastPhases from "../components/FastPhases.vue";
+import FastPhaseStats from "../components/FastPhaseStats.vue";
 import FastWindowBar from "../components/FastWindowBar.vue";
 import FastTimesSheet from "../components/FastTimesSheet.vue";
 import FastScheduleSheet from "../components/FastScheduleSheet.vue";
@@ -187,6 +190,7 @@ await loaded(fasts);
     <div v-if="running" class="card fa-now">
       <div class="fa-top"><div class="lbl grow"><span class="bi"><Icon name="clock" :size="15" /></span>{{ fastPlanName(running.plan, running.targetH) }} fast</div><LearnButton topic="fasting" /><Menu :items="runMenu" label="Fast options" /></div>
       <FastTimer :fast="running" :now="now" />
+      <FastPhases :fast="running" :now="now" />
       <button class="btn lg" :disabled="ending" @click="end">End fast</button>
     </div>
 
@@ -239,6 +243,7 @@ await loaded(fasts);
         <div class="card stat"><div class="lbl"><span class="bi"><Icon name="gauge" :size="15" /></span>Hunger</div><FeelScale :value="trends.hunger" :lo="trends.hungerLo" :hi="trends.hungerHi" /><div class="sub">{{ trends.hunger == null ? "Rate it when you end a fast" : feelRated(trends.hungerN, trends.hungerLo, trends.hungerHi) }}</div></div>
         <div class="card stat"><div class="lbl"><span class="bi"><Icon name="bolt" :size="15" /></span>Energy</div><FeelScale :value="trends.energy" :lo="trends.energyLo" :hi="trends.energyHi" /><div class="sub">{{ trends.energy == null ? "Rate it when you end a fast" : feelRated(trends.energyN, trends.energyLo, trends.energyHi) }}</div></div>
       </div>
+      <FastPhaseStats class="spt" :st="trends.phases" />
     </template>
 
     <template v-if="weightLine">
@@ -252,7 +257,7 @@ await loaded(fasts);
       <div class="card flush"><div class="list">
         <div v-for="f in shown" :key="f.id" class="li click" @click="router.push(`/fasting/${f.id}`)">
           <Ring :pct="fastSeconds(f) / (f.targetH * 3600)" :size="34" :stroke="4" :done="fastReached(f)" />
-          <div class="grow fa-l"><div class="t">{{ fastPlanName(f.plan, f.targetH) }} fast</div><DotLine class="s" :parts="[fmt.date(f.endedAt, { weekday: 'short', day: 'numeric', month: 'short' }), span(f)]" /></div>
+          <div class="grow fa-l"><div class="t">{{ fastPlanName(f.plan, f.targetH) }} fast</div><DotLine class="s" :parts="[fmt.date(f.endedAt, { weekday: 'short', day: 'numeric', month: 'short' }), span(f), fastPhaseNow(f).phase.name]" /></div>
           <b class="num fa-nw">{{ fmt.dur(fastSeconds(f), true) }}</b>
           <Menu :items="menuFor(f)" label="Fast options" />
         </div></div>

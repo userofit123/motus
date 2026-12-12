@@ -4,6 +4,7 @@
 // Pure: every time is in ms and read on the device's own clock (a schedule's "20:00" is 20:00 wherever the phone is).
 import { FAST_PLANS, CUSTOM_FAST, DEFAULT_FAST_PLAN, fastReached, fastSeconds, type Fast } from "./fasting";
 import { fastDaySpans } from "./fastDay";
+import { fastPhaseStats } from "./fastPhases";
 import { ymd } from "./training";
 
 const HOUR = 3600000, DAY = 24 * HOUR;
@@ -174,8 +175,9 @@ export function fastTrends(fasts: Fast[], now: number, days = 28) {
   return { perDay, ...fastSummary(fasts.filter((f) => f.endedAt && Date.parse(f.endedAt) >= first.getTime())) };
 }
 
-/** Over some ended fasts: how many, the average length, how many reached it, and the average hunger and energy of those
- *  that say how they felt, with how many did and the lowest and highest given (null when none did). */
+/** Over some ended fasts: how many, the average length, how many reached it, the average hunger and energy of those
+ *  that say how they felt, with how many did and the lowest and highest given (null when none did), and the phases they
+ *  went through (fastPhaseStats, M-313). */
 function fastSummary(ended: Fast[]) {
   const avg = (xs: number[]) => (xs.length ? xs.reduce((t, x) => t + x, 0) / xs.length : null);
   const lo = (xs: number[]) => (xs.length ? Math.min(...xs) : null), hi = (xs: number[]) => (xs.length ? Math.max(...xs) : null);
@@ -186,6 +188,7 @@ function fastSummary(ended: Fast[]) {
     reached: ended.filter((f) => fastReached(f)).length,
     hunger: avg(hunger), hungerN: hunger.length, hungerLo: lo(hunger), hungerHi: hi(hunger),
     energy: avg(energy), energyN: energy.length, energyLo: lo(energy), energyHi: hi(energy),
+    phases: fastPhaseStats(ended),
   };
 }
 

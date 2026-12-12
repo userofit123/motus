@@ -29,3 +29,4 @@ export * from "./programs";
 export * from "./fasting";
 export * from "./fastDay";
 export * from "./fastSchedule";
+export * from "./fastPhases";

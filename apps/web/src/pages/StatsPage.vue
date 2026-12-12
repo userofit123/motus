@@ -23,6 +23,7 @@ import Reports from "../components/Reports.vue";
 import FilterPanel from "../components/FilterPanel.vue";
 import FilterRow from "../components/FilterRow.vue";
 import LearnButton from "../components/learn/LearnButton.vue";
+import FastPhaseStats from "../components/FastPhaseStats.vue";
 import FeelScale from "../components/FeelScale.vue";
 import { feelRated } from "../core/fasting";
 import SleepTab, { type SleepView } from "../components/stats/SleepTab.vue";
@@ -320,6 +321,7 @@ watch([() => avail.data.value, () => scoresQ.data.value, () => readyQ.data.value
           <div class="card stat"><div class="lbl"><span class="bi"><Icon name="gauge" :size="15" /></span>Hunger</div><FeelScale :value="FP.hunger" :lo="FP.hungerLo" :hi="FP.hungerHi" /><div class="sub">{{ FP.hunger == null ? "Rate it when you end a fast" : feelRated(FP.hungerN, FP.hungerLo, FP.hungerHi) }}</div></div>
           <div class="card stat"><div class="lbl"><span class="bi"><Icon name="bolt" :size="15" /></span>Energy</div><FeelScale :value="FP.energy" :lo="FP.energyLo" :hi="FP.energyHi" /><div class="sub">{{ FP.energy == null ? "Rate it when you end a fast" : feelRated(FP.energyN, FP.energyLo, FP.energyHi) }}</div></div>
         </div>
+        <FastPhaseStats class="spt" :st="FP.phases" />
         <div class="grid g2 spt">
           <div class="card"><div class="lbl hgap">Hours fasted per week</div><BarChart :bars="fastWeeks.slice(-16).map((w) => ({ label: wlabel(w.week).split(' ')[0]!, full: wlabel(w.week), group: monthOf(w.week), value: Math.round(w.h * 10) / 10 }))" :height="170" :fmt="(v) => `${fmt.num(v, 0)} h`" /></div>
           <div class="card"><div class="lbl hgap">Hours per fast</div><LineChart :points="FP.each.map((f) => ({ x: new Date(f.endedAt).getTime(), y: Math.round(f.h * 10) / 10, id: f.id, label: `${fastPlanName(f.plan, f.targetH)} fast` }))" :height="170" :fmt="(v) => `${fmt.num(v, 0)} h`" @pick="(id) => router.push(`/fasting/${id}`)" /></div>

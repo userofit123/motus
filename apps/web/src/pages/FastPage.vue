@@ -6,6 +6,8 @@
 // for it. A running fast's page shows the Fasting page's timer (time left, when it ends, time so far) with End fast in
 // place of the tiles, and reads the band up to now. Edit times, change window and delete in ⋮.
 // How it felt (hunger, energy, a note; asked when it ended) shows under the tiles and is changed with Edit.
+// The phases (M-313) under the timer or the tiles: the phase now (ended: the deepest reached), each phase's time and
+// its average heart rate from the band.
 // A fast is nutrition, not training: nothing here counts toward workouts, activities or their scores.
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -24,6 +26,7 @@ import DotLine from "../components/DotLine.vue";
 import FeelScale from "../components/FeelScale.vue";
 import FastWindowSheet from "../components/FastWindowSheet.vue";
 import FastTimer from "../components/FastTimer.vue";
+import FastPhases from "../components/FastPhases.vue";
 import SessionHeart from "../components/SessionHeart.vue";
 import FastTimesSheet from "../components/FastTimesSheet.vue";
 import FastFeelSheet from "../components/FastFeelSheet.vue";
@@ -135,6 +138,9 @@ await loaded(fasts);
       <div v-for="t in tiles" :key="t.key" class="card stat"><div class="lbl"><span class="bi"><Icon :name="t.icon" :size="15" /></span>{{ t.label }}</div>
         <div class="val" :class="t.tone">{{ t.value }}<small v-if="t.unit">{{ t.unit }}</small></div><div class="sub">{{ t.sub }}</div></div>
     </div>
+
+    <div class="sh"><h2>Phases</h2></div>
+    <div class="card"><FastPhases :fast="f" :now="now" :hr="hr" full /></div>
 
     <template v-if="f.endedAt">
       <div class="sh"><h2>How you felt</h2><button class="lnk" @click="feeling = true">{{ felt ? "Edit" : "Add" }}</button></div>
