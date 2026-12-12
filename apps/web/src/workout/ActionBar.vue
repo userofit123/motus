@@ -136,7 +136,8 @@ function goOn() {
       </div>
       <div v-if="saved" class="ab-saved" role="status"><span class="ab-sv"><Icon name="check" :size="14" />Saved</span><span class="ab-why">{{ saved }}</span></div>
       <button v-else-if="W.restChanged.value" class="qb ab-keep" @click="keep">
-        <span class="ab-why">This rest was planned at {{ clock(W.restKeeps.value!.plannedS) }}, now {{ clock(W.restKeeps.value!.keepS!) }}</span>
+        <!-- after a missed set the timer also runs the 30s it added, which the offer leaves out: said, so 1:45 next to a 2:15 timer adds up -->
+        <span class="ab-why">This rest was planned at {{ clock(W.restKeeps.value!.plannedS) }}, now {{ clock(W.restKeeps.value!.keepS!) }}{{ W.restKeeps.value!.extraS ? `, plus ${W.restKeeps.value!.extraS}s for the missed set` : "" }}</span>
         <span class="ab-act">Use {{ clock(W.restKeeps.value!.keepS!) }} {{ offerFor(W.restKeeps.value) }}</span>
       </button>
       <div v-if="rest.done" class="ab-row ab-on">

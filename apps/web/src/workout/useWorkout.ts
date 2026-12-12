@@ -1,14 +1,14 @@
 // The running workout, as one shared object: a local copy that every change updates at once (so typing and ticking never
 // wait for the network), with each change sent to the server (or kept for later when offline).
 import { computed, effectScope, nextTick, reactive, ref, watch } from "vue";
-import { planSetRest, withMissedSetRest, restToKeep, restDefaultsOf, exerciseComplete, nextSet, dropWeightKg, toKg, type Workout, type WorkoutExercise, type WorkoutSet, type WorkoutPrefs } from "@motus/shared";
+import { planSetRest, withMissedSetRest, restToKeep, followRest, restDefaultsOf, exerciseComplete, nextSet, dropWeightKg, toKg, type Workout, type WorkoutExercise, type WorkoutSet, type WorkoutPrefs } from "@motus/shared";
 import { useActive, useSettings } from "../api/queries";
 import { send, endedHere, markEnded, waiting } from "../api/outbox";
 import { api } from "../api/client";
 import { invalidate, queryClient } from "../api/live";
 import { toastError } from "../core/toast";
 import { readJson, writeJson } from "../core/prefs";
-import { startRest, finishRest, rest, setCues, restActive, adjustRest, pauseRest, resumeRest } from "./runtime";
+import { startRest, finishRest, rest, setCues, restActive, adjustRest, planRest, pauseRest, resumeRest } from "./runtime";
 import { haptic, enableNotificationActions, showSession, clearSession, isNativeApp, onNoticeAction, type NoticeButton } from "./native";
 import { makeFmt, setNo } from "../core/format";
 import { choose } from "../core/ask";
@@ -24,8 +24,6 @@ let goNew: { workoutId: string; had: Set<string> } | null = null;
 let wired = false;
 let actionsWired = false;
 let restWired = false;
-// what the rest running was last seen to come to (the watch in useWorkout), for the set it follows
-let restWas: { setId: string; secs: number } | null = null;
 // The set this rest follows is already done, so saving the rest leaves its own planned value as it was: without this the
 // offer stayed up after being tapped. What was saved (set and length), so the offer hides until the rest changes again;
 // one for the app, as the rest is (every screen's copy of useWorkout sees the same)
@@ -212,9 +210,9 @@ export function useWorkout() {
   }
   /** What follows a set ticked done: its rest, and the next exercise (or the superset partner). */
   function afterDone(e: WorkoutExercise, si: number, s: WorkoutSet, allDone: boolean) {
-    const { secs } = restFor(e, si);
+    const { secs, extra } = restFor(e, si);
     const isFinal = state.w!.exercises.every((x) => x.status !== "pending");
-    if (prefs.value.autoRest && secs > 0 && !isFinal) startRest(secs, { setId: s.id, label: allDone ? "Next exercise" : "Rest", ...describeNext(e, si), workoutId: state.w!.id });
+    if (prefs.value.autoRest && secs > 0 && !isFinal) startRest(secs, { setId: s.id, extraS: extra, label: allDone ? "Next exercise" : "Rest", ...describeNext(e, si), workoutId: state.w!.id });
     if (allDone && prefs.value.autoAdvance) {
       // the next exercise still to do, by id: the workout may be reloaded from the server before the moment below
       const ws = state.w!.exercises, i = ws.indexOf(e);
@@ -359,30 +357,34 @@ export function useWorkout() {
   // drop set or set to failure the rest after that kind of set (`kind`), else the rest between sets; `inRoutine` when it
   // goes to the routine (a kind's rest otherwise goes to Settings, for every exercise). Any set: the rest after a
   // warm-up is as much yours to keep as one after a working set (M-113).
-  // The change is measured against what the rest started at (restFor, as the rest running follows it below), not the
-  // set's planned rest: the 30 s added after a missed set is the app's, and counted as the person's it asked to keep
-  // 30 s more after every missed set (M-305). `plannedS` and `keepS` leave that extra out, so the offer reads as the
-  // rest it keeps.
+  // The change is measured against what the rest started at (rest.plannedS, moved by the watch below only while the rest
+  // runs), not the set's rest now: the 30 s added after a missed set is the app's, and counted as the person's it asked
+  // to keep 30 s more after every missed set; and the set's reps edited after the rest ran out changed its rest, offering
+  // a change nobody made (M-305). `plannedS` and `keepS` leave that extra out, so the offer reads as the rest it keeps.
   const restKeeps = computed(() => {
-    const f = rest.setId ? restSet() : null; if (!f) return null;
+    const f = rest.setId && rest.plannedS != null ? restSet() : null; if (!f) return null;
     const i = f.e.sets.indexOf(f.s), after = i === f.e.sets.length - 1;
     const kind = !after && f.s.kind !== "normal" ? (f.s.kind as Exclude<WorkoutSet["kind"], "normal">) : null;
-    const { secs, extra } = restFor(f.e, i);
+    const secs = rest.plannedS!, extra = rest.extraS;
     return { e: f.e, s: f.s, after, kind, inRoutine: !!state.w?.routineId && !!f.e.routineExerciseId && !f.e.swapped,
-      plannedS: secs - extra, keepS: restToKeep(rest.totalS, secs, extra) };
+      plannedS: secs - extra, extraS: extra, keepS: restToKeep(rest.totalS, secs, extra) };
   });
   const restChanged = computed(() => { const k = restKeeps.value; return k?.keepS != null && keptRest.value !== restKey(); });
   // A rest running after a set follows what that set's rest now comes to: the set made a warm-up, the exercise given a
-  // new rest, reps changed with "longer rest after a missed target". By the difference, so a -15 / +15 already pressed
-  // stays. Once for the app (the first copy to get here, as with the notification buttons).
+  // new rest, reps changed with "longer rest after a missed target", while it runs (followRest). By the difference, so a
+  // -15 / +15 already pressed stays. Once for the app (the first copy to get here, as with the notification buttons).
   if (!restWired) {
     restWired = true;
     watch(() => {
       const f = rest.setId ? restSet() : null;
-      return f ? { setId: f.s.id, secs: restFor(f.e, f.e.sets.indexOf(f.s)).secs } : null;
+      return f ? restFor(f.e, f.e.sets.indexOf(f.s)) : null;
     }, (now) => {
-      if (now && restWas?.setId === now.setId && now.secs !== restWas.secs && restActive()) adjustRest(now.secs - restWas.secs);
-      restWas = now;
+      if (!now) return;
+      // a rest saved before the start was kept: measured from what its set's rest comes to now
+      if (rest.plannedS == null) { planRest(now.secs, now.extra); return; }
+      const { base, addS } = followRest({ secs: rest.plannedS, extra: rest.extraS }, now, restActive());
+      if (addS) adjustRest(addS);
+      planRest(base.secs, base.extra);
     }, { immediate: true });
   }
   /** Makes the rest running now this exercise's rest from now on: for the sets still to do here, and (`keep`) where the
@@ -407,7 +409,8 @@ export function useWorkout() {
     }
     // the rest running is the one kept: already that long, so it doesn't follow the new rest (its set's rest, with no
     // planned rest of its own, now comes to it too), else it grew by the change once more and asked to be kept again
-    restWas = { setId: k.s.id, secs: restFor(e, e.sets.indexOf(k.s)).secs };
+    const now = restFor(e, e.sets.indexOf(k.s));
+    planRest(now.secs, now.extra);
     keptRest.value = restKey();
     return { secs, after, kind, inRoutine };
   }

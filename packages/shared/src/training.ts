@@ -217,6 +217,13 @@ export function withMissedSetRest(secs: number, s: { reps?: number | null; targe
 export function restToKeep(totalS: number, plannedS: number, extraS: number): number | null {
   return Math.abs(totalS - plannedS) < 1 ? null : Math.max(0, totalS - extraS);
 }
+/** A rest's plan (`secs`, `extra` of it the missed-set extra). A running rest follows its set's rest as that changes (a
+ * warm-up made, a new rest set, reps changed with the missed-set extra on): `addS` moves the rest by the difference and
+ * `base` is what it is measured against from then on. Once the rest ran out (or before it runs) the set's rest changing
+ * moves neither, else correcting the last set's reps afterwards offered to keep a change the person never made (M-305). */
+export function followRest(base: { secs: number; extra: number }, now: { secs: number; extra: number }, running: boolean) {
+  return running ? { base: now, addS: now.secs - base.secs } : { base, addS: 0 };
+}
 
 /** A drop set's starting weight: about 20% lighter than the set before it, on a weight a gym has (2.5 kg or 5 lb steps). */
 export function dropWeightKg(kg: number | null | undefined, unit: "kg" | "lb"): number | null {

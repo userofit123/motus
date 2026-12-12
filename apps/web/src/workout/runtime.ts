@@ -17,6 +17,11 @@ export interface RestState {
   endAt: number | null; // ms
   startedAt: number;
   totalS: number;
+  // what the set's rest came to when this rest started (`extraS` of it the 30 s after a missed set), moved only while
+  // the rest runs: the offer to keep a changed rest measures against it, not the set's rest now, which editing the
+  // set's reps after the rest ran out still changes (M-305). null: a rest saved before this was kept
+  plannedS: number | null;
+  extraS: number;
   pausedLeftS: number | null;
   setId: string | null; // the set this rest follows (its actual rest is saved when the rest ends)
   label: string; // "Rest" or "Next exercise"
@@ -25,7 +30,7 @@ export interface RestState {
   workoutId: string | null;
   done: boolean;
 }
-const EMPTY: RestState = { endAt: null, startedAt: 0, totalS: 0, pausedLeftS: null, setId: null, label: "", next: "", say: "", workoutId: null, done: false };
+const EMPTY: RestState = { endAt: null, startedAt: 0, totalS: 0, plannedS: null, extraS: 0, pausedLeftS: null, setId: null, label: "", next: "", say: "", workoutId: null, done: false };
 export const rest = reactive<RestState>({ ...EMPTY, ...readJson("motusRest", {}) });
 export const now = ref(Date.now());
 const save = () => writeJson("motusRest", rest);
@@ -82,10 +87,10 @@ setInterval(() => {
 export const restLeft = () => (rest.pausedLeftS != null ? rest.pausedLeftS : rest.endAt ? Math.max(0, Math.ceil((rest.endAt - now.value) / 1000)) : 0);
 export const restActive = () => !!rest.endAt && !rest.done;
 
-export function startRest(seconds: number, o: { setId: string | null; label: string; next: string; say?: string; workoutId: string }) {
+export function startRest(seconds: number, o: { setId: string | null; extraS?: number; label: string; next: string; say?: string; workoutId: string }) {
   finishRest(false);
   if (seconds <= 0) return;
-  Object.assign(rest, { ...EMPTY, endAt: Date.now() + seconds * 1000, startedAt: Date.now(), totalS: seconds, setId: o.setId, label: o.label, next: o.next, say: o.say ?? "", workoutId: o.workoutId });
+  Object.assign(rest, { ...EMPTY, endAt: Date.now() + seconds * 1000, startedAt: Date.now(), totalS: seconds, plannedS: seconds, extraS: o.extraS ?? 0, setId: o.setId, label: o.label, next: o.next, say: o.say ?? "", workoutId: o.workoutId });
   warned = false; lastCount = 0;
   save();
   restTimeSet();
@@ -111,6 +116,12 @@ export function adjustRest(deltaS: number) {
   rest.totalS = Math.max(1, rest.totalS + deltaS);
   rest.done = false;
   warned = restLeft() <= 10; if (restLeft() > 3) lastCount = 0;
+  save();
+}
+/** What the rest running is now measured against (RestState.plannedS), as its set's rest changed or was kept. */
+export function planRest(plannedS: number, extraS: number) {
+  if (!rest.endAt) return;
+  rest.plannedS = plannedS; rest.extraS = extraS;
   save();
 }
 export function setRest(seconds: number) {

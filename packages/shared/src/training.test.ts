@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { estimate, routineTime, setSeconds, usualDuration, CHANGEOVER_S, liftedKg, trackingFrom, trackingParts, trackingLabel, weightKindsFor, refitSet, newSetFor, progresses, TRACKINGS, COUNTED_BY, usesWeight, usesReps, usesDuration, usesDistance, restAfterSet, planSetRest, withMissedSetRest, restToKeep, isStretch, weekStartOf, weekdayOrder, statsPeriod, sameSpanBefore } from "./training";
+import { estimate, routineTime, setSeconds, usualDuration, CHANGEOVER_S, liftedKg, trackingFrom, trackingParts, trackingLabel, weightKindsFor, refitSet, newSetFor, progresses, TRACKINGS, COUNTED_BY, usesWeight, usesReps, usesDuration, usesDistance, restAfterSet, planSetRest, withMissedSetRest, restToKeep, followRest, isStretch, weekStartOf, weekdayOrder, statsPeriod, sameSpanBefore } from "./training";
 import { restDefaultsOf, withDefaults } from "./settings";
 import { TEMPLATES } from "./templates";
 
@@ -234,5 +234,22 @@ describe("rest to keep", () => {
     // planned 1:30 + 30 s after a miss = 2:00, the person adds 15 s: 1:45 between sets from now on
     expect(restToKeep(135, 120, 30)).toBe(105);
     expect(restToKeep(20, 120, 30)).toBe(0);
+  });
+});
+
+describe("a rest following its set's rest", () => {
+  it("moves a running rest by the change, so a +15 already pressed stays and isn't offered again", () => {
+    // 1:30 + 30 s after a miss, +15 pressed (2:15), then the reps corrected to the target: 1:45, offering 1:45
+    const f = followRest({ secs: 120, extra: 30 }, { secs: 90, extra: 0 }, true);
+    expect(f).toEqual({ base: { secs: 90, extra: 0 }, addS: -30 });
+    expect(restToKeep(135 + f.addS, f.base.secs, f.base.extra)).toBe(105);
+  });
+  // M-305: after the rest ran out, correcting the set's reps changed what the offer measured against
+  it("leaves a rest that ran out as it was, so editing the set afterwards offers nothing", () => {
+    const up = followRest({ secs: 120, extra: 30 }, { secs: 90, extra: 0 }, false);
+    expect(up).toEqual({ base: { secs: 120, extra: 30 }, addS: 0 });
+    expect(restToKeep(120, up.base.secs, up.base.extra)).toBeNull();
+    const down = followRest({ secs: 90, extra: 0 }, { secs: 120, extra: 30 }, false);
+    expect(restToKeep(90, down.base.secs, down.base.extra)).toBeNull();
   });
 });
