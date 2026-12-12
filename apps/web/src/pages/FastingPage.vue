@@ -103,7 +103,7 @@ const saveTimes = async (startedAt: string, endedAt: string | null) => {
   await editF.run(id, timesFor.value!.endedAt ? { startedAt, endedAt } : { startedAt });
   timesFor.value = null;
 };
-const menuFor = (f: Fast) => [{ label: "Edit times", icon: "edit", run: () => (timesFor.value = f) }, { label: f.endedAt ? "Delete" : "Cancel fast", icon: "trash", danger: true, sep: true, run: () => del(f) }];
+const menuFor = (f: Fast) => [{ label: "Edit times", icon: "edit", run: () => (timesFor.value = f) }, ...(f.endedAt ? [] : [{ label: "Change window", icon: "clock", run: () => (winFor.value = f) }]), { label: f.endedAt ? "Delete" : "Cancel fast", icon: "trash", danger: true, sep: true, run: () => del(f) }];
 async function del(f: Fast) {
   if (!(await confirm(f.endedAt ? "Delete this fast?" : "Cancel this fast?", { ok: f.endedAt ? "Delete" : "Cancel fast", no: "Keep", danger: true }))) return;
   // the skip first: deleted before it, the schedule could log the same fast again in between
@@ -123,7 +123,7 @@ const pageMenu = computed(() => [...(nextSched.value ? [{ label: nextSched.value
     run: () => setSkip(sched.value, nextSched.value!.day, !nextSched.value!.skipped).then(() => toast(nextSched.value?.skipped ? "Fast skipped" : "Skip undone")) }] : [])]);
 // the running fast's own page: its heart rate so far, live
 const runMenu = computed(() => (running.value ? [{ label: "Heart rate and details", icon: "heart", run: () => router.push(`/fasting/${running.value!.id}`) },
-  { label: "Change window", icon: "clock", run: () => (winFor.value = running.value) }, ...menuFor(running.value)] : []));
+  ...menuFor(running.value)] : []));
 const winFor = ref<Fast | null>(null);
 // Your setup: what Settings → Fasting holds, in short. The window says where it comes from when nobody chose it there.
 const goals = useGoals();
@@ -131,8 +131,8 @@ const fastGoals = computed(() => (goals.data.value ?? []).filter((g) => g.scope 
 const setup = computed(() => {
   const c = sched.value, w = nw.value, F = fmt.value, g0 = fastGoals.value[0];
   return [
-    { icon: "clock", label: "Window", value: `${fastPlanName(w.plan, w.targetH)}${w.from === "last" ? " · last used" : w.from === "default" ? " · not chosen" : ""}` },
-    { icon: "calendar", label: "Schedule", value: c.on ? `${F.time(new Date(`2000-01-01T${c.start}`).toISOString())} · ${fastDaysText(F, c.days, s.value.firstDay)}` : "Off" },
+    { icon: "clock", label: "Window", value: `${fastPlanName(w.plan, w.targetH)}${w.from === "last" ? " · last used" : w.from === "default" ? " · default" : ""}` },
+    { icon: "calendar", label: "Schedule", value: c.on ? `${F.time(new Date(`2000-01-01T${c.start}`).toISOString())} · ${fastDaysText(F, c.days, s.value.firstDay)}` : "Off", wide: c.on && c.days.length < 7 },
     ...(c.on ? [{ icon: "play", label: "Starts and ends", value: c.auto ? "By itself" : "When you tap" }] : []),
     { icon: "bell", label: "Reminders", value: s.value.notifications.fasting ? "On" : "Off" },
     { icon: "target", label: fastGoals.value.length > 1 ? "Goals" : "Goal", value: g0 ? `${g0.title}${fastGoals.value.length > 1 ? ` · ${fastGoals.value.length - 1} more` : ""}` : "None" },
@@ -151,8 +151,8 @@ const week = computed(() => fastWeek(past.value, now.value, sched.value));
 const streak = computed(() => fastStreak(list.value, now.value, sched.value));
 // the last 4 weeks
 const trends = computed(() => fastTrends(list.value, now.value));
-// "Average of 3 fasts · lowest Low, highest High"
-const rated = (n: number, lo: number | null, hi: number | null) => `Average of ${n} fast${n === 1 ? "" : "s"}${n > 1 && lo !== hi ? ` · lowest ${FEEL_WORDS[lo! - 1]}, highest ${FEEL_WORDS[hi! - 1]}` : ""}`;
+// "3 fasts · Low to High"
+const rated = (n: number, lo: number | null, hi: number | null) => `${n} fast${n === 1 ? "" : "s"}${n > 1 && lo !== hi ? ` · ${FEEL_WORDS[lo! - 1]} to ${FEEL_WORDS[hi! - 1]}` : ""}`;
 const trendBars = computed(() => trends.value.perDay.map((d) => ({ label: String(d.date.getDate()), value: Math.round(d.h * 10) / 10, tip: `${fmt.value.date(d.date, { weekday: "short", day: "numeric", month: "short" })} · ${fmt.value.num(d.h, 1)} h` })));
 // body weight since the oldest fast the list holds (the newest 100; the heading names its day), the entry before it as
 // where it started, shown once there are two
@@ -216,7 +216,7 @@ await loaded(fasts);
     <template v-if="!isNew">
       <div class="sh"><h2>Your setup</h2><button class="lnk" @click="router.push('/settings/fasting')">Edit</button></div>
       <div class="card"><div class="fa-set">
-        <div v-for="x in setup" :key="x.label" class="fa-si"><span class="bi"><Icon :name="x.icon" :size="15" /></span><div class="fa-l"><div class="tiny">{{ x.label }}</div><div class="t">{{ x.value }}</div></div></div>
+        <div v-for="x in setup" :key="x.label" class="fa-si" :class="{ wide: x.wide }"><span class="bi"><Icon :name="x.icon" :size="15" /></span><div class="fa-l"><div class="tiny">{{ x.label }}</div><div class="t">{{ x.value }}</div></div></div>
       </div></div>
     </template>
 
@@ -279,9 +279,9 @@ await loaded(fasts);
 /* the start card's header: what fast it starts, the learn cap at its right */
 .fa-lh { display: flex; align-items: center; margin-bottom: var(--hg); }
 /* Your setup: label over value, two columns from a phone up, icons as the stat tiles' */
-.fa-set { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: var(--hg); }
-.fa-si { display: flex; align-items: center; gap: var(--hg); min-width: 0; }
-.fa-si .bi { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; background: var(--s2); color: var(--acc); flex: none; }
+.fa-set { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--hg); }
+.fa-si { display: flex; align-items: flex-start; gap: var(--hg); min-width: 0; }
+.fa-si.wide { grid-column: 1 / -1; }
 .fa-si .t { overflow-wrap: anywhere; }
 .fa-ring { position: relative; display: grid; }
 .fa-in { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--tdy); }

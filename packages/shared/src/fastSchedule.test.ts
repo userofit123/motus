@@ -88,6 +88,13 @@ describe("fasting schedule", () => {
   });
 });
 
+describe("fast trends without data", () => {
+  it("has no rating range", () => {
+    const t = fastTrends([], Date.now());
+    expect([t.hungerLo, t.hungerHi, t.energyLo, t.energyHi]).toEqual([null, null, null, null]);
+  });
+});
+
 describe("the window a new fast starts in", () => {
   it("keeps a preset or custom hours and drops anything else", () => {
     expect(cleanFastWindow({ plan: "18:6", targetH: 3 })).toEqual({ plan: "18:6", targetH: 18 });
