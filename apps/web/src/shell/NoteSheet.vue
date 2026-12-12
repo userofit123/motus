@@ -58,7 +58,8 @@ async function addTag() {
 
 const busy = ref(false);
 async function save() {
-  if (!body.value.trim() && !tags.value.length) return emit("close");
+  // a note can be just how hard it felt: only a note with nothing at all in it is not saved
+  if (!body.value.trim() && !tags.value.length && !difficulty.value) return emit("close");
   busy.value = true;
   try {
     const t = props.o.targets[cur.value.ti]!, pinned = cur.value.pinned;
