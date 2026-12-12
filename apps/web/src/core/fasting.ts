@@ -2,14 +2,15 @@
 // the fast running now, starting one in the last window, and ending it (early ends ask first).
 import { computed } from "vue";
 import { useRoute } from "vue-router";
-import { DEFAULT_FAST_PLAN, fastPlanName, fastSeconds, fastReached, type Fast } from "@motus/shared";
+import { DEFAULT_FAST_PLAN, TOPICS, fastPlanName, fastSeconds, fastReached, type Fast } from "@motus/shared";
 import { useFasts, useSettings, useChange } from "../api/queries";
 import { api } from "../api/client";
+import { invalidate } from "../api/live";
 import { confirm } from "./ask";
 import { toast, toastError } from "./toast";
 import { useFmt } from "./format";
 
-export const FAST_TOPICS = ["fasts", "goals", "home"];
+export const FAST_TOPICS = [...TOPICS.fast];
 
 // The fast under way, read only while the feature is on; `last`: the newest fast, whose window the next one repeats.
 export function useRunningFast() {
@@ -25,16 +26,20 @@ export function useFastActions() {
   const fmt = useFmt();
   const startF = useChange((b: Record<string, unknown>) => api.post("/fasts", b), FAST_TOPICS, { quiet: true });
   const endF = useChange((id: string, b: Record<string, unknown>) => api.put(`/fasts/${id}`, b), FAST_TOPICS, { quiet: true });
+  // a second tap while the first is on its way does nothing (the server keeps one fast running either way); a refused
+  // start or end reloads the list, so a fast started or ended elsewhere shows at once
   async function startLast(): Promise<boolean> {
+    if (startF.busy.value) return false;
     const plan = last.value?.plan ?? DEFAULT_FAST_PLAN, targetH = last.value?.targetH ?? 16;
-    try { await startF.run({ plan, targetH }); } catch (e) { toastError(e); return false; }
+    try { await startF.run({ plan, targetH }); } catch (e) { invalidate(FAST_TOPICS); toastError(e); return false; }
     toast(`${fastPlanName(plan, targetH)} fast started`);
     return true;
   }
   async function end(): Promise<boolean> {
+    if (endF.busy.value) return false;
     const r = running.value; if (!r) return false;
     if (!fastReached(r) && !(await confirm("End this fast early?", { text: `${fmt.value.dur(fastSeconds(r), true)} of ${r.targetH} h so far. It is kept as it is.`, ok: "End fast" }))) return false;
-    try { await endF.run(r.id, { endedAt: new Date().toISOString() }); } catch (e) { toastError(e); return false; }
+    try { await endF.run(r.id, { endedAt: new Date().toISOString() }); } catch (e) { invalidate(FAST_TOPICS); toastError(e); return false; }
     toast(fastReached(r) ? "Fast done" : "Fast ended");
     return true;
   }

@@ -28,16 +28,22 @@ const one = async (q: Sql, fid: string) => {
   return camel(r);
 };
 
+// the index that keeps one fast running (migration 057) refuses a second start that passed the check at the same time
+const oneRunning = (why: string) => (e: unknown): never => { if (String((e as Error)?.message).includes("fasts_one_running")) throw bad(why); throw e; };
+
 // two fasts never overlap (a running one reaches to infinity)
 async function noOverlap(q: Sql, fid: string, start: string, end: string | null) {
   if ((await q.query("SELECT 1 FROM fasts WHERE id <> $1 AND started_at < coalesce($3::timestamptz,'infinity') AND coalesce(ended_at,'infinity') > $2 LIMIT 1", [fid, start, end])).rows.length) throw bad("This overlaps another fast");
 }
 
 export function fastRoutes(r: Router) {
-  // newest first: the running one (if any) on top, then the finished ones
+  // newest first: the running one (if any) on top, then the finished ones. `from` and `to` (both, as times): only the
+  // fasts that reach into that span, however old (a day on the timeline), so the newest-100 limit never hides them.
   r.get("/fasts", async ({ q }, _p, _b, qs) => {
     const limit = Math.min(500, Math.max(1, Number(qs.limit) || 100));
-    return (await q.query("SELECT * FROM fasts ORDER BY (ended_at IS NULL) DESC, started_at DESC LIMIT $1", [limit])).rows.map((x: any) => camel(x));
+    const span = qs.from && qs.to ? [isoTime(qs.from), isoTime(qs.to)] : null;
+    return (await q.query(`SELECT * FROM fasts ${span ? "WHERE started_at < $3 AND coalesce(ended_at,'infinity') > $2" : ""} ORDER BY (ended_at IS NULL) DESC, started_at DESC LIMIT $1`,
+      [limit, ...(span ?? [])])).rows.map((x: any) => camel(x));
   });
   // one fast (an old one the list's newest 100 no longer holds) and when the next one started, for the eating window
   r.get("/fasts/:id", async ({ q }, p) => {
@@ -77,11 +83,12 @@ export function fastRoutes(r: Router) {
     };
   });
   r.post("/fasts", async (ctx, _p, b) => {
-    if ((await ctx.q.query("SELECT 1 FROM fasts WHERE ended_at IS NULL LIMIT 1")).rows.length) throw bad("A fast is already running. End it first.");
+    const RUNNING = "A fast is already running. End it first.";
+    if ((await ctx.q.query("SELECT 1 FROM fasts WHERE ended_at IS NULL LIMIT 1")).rows.length) throw bad(RUNNING);
     const plan = oneOf(b.plan, PLAN_IDS, CUSTOM_FAST);
     const fid = uuidv7(), started = notAhead(isoTime(b.startedAt, new Date().toISOString()), "start");
     await noOverlap(ctx.q, fid, started, null);
-    await ctx.q.query("INSERT INTO fasts (id, user_id, started_at, target_h, plan) VALUES ($1,$2,$3,$4,$5)", [fid, ctx.userId, started, planHours(plan, b.targetH), plan]);
+    await ctx.q.query("INSERT INTO fasts (id, user_id, started_at, target_h, plan) VALUES ($1,$2,$3,$4,$5)", [fid, ctx.userId, started, planHours(plan, b.targetH), plan]).catch(oneRunning(RUNNING));
     ctx.changed("fast");
     return one(ctx.q, fid);
   });
@@ -95,7 +102,7 @@ export function fastRoutes(r: Router) {
     if (ended && ended < started) throw bad("A fast can't end before it starts");
     if (!ended && f.endedAt && (await ctx.q.query("SELECT 1 FROM fasts WHERE ended_at IS NULL AND id <> $1 LIMIT 1", [f.id])).rows.length) throw bad("Another fast is running");
     await noOverlap(ctx.q, f.id, started, ended);
-    await ctx.q.query("UPDATE fasts SET started_at = $2, ended_at = $3, target_h = $4, plan = $5 WHERE id = $1", [f.id, started, ended, target, plan]);
+    await ctx.q.query("UPDATE fasts SET started_at = $2, ended_at = $3, target_h = $4, plan = $5 WHERE id = $1", [f.id, started, ended, target, plan]).catch(oneRunning("Another fast is running"));
     ctx.changed("fast");
     return one(ctx.q, f.id);
   });

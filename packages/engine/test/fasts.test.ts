@@ -3,6 +3,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { createEngine, type Engine } from "../src/index";
 import { pgliteDb } from "../src/adapters/pglite";
 import { uuidv7 } from "../src/ids";
+import { migrate } from "../src/migrate";
 
 let eng: Engine, U: string;
 const send = (method: string, path: string, body?: unknown) => eng.handle({ method, path, body, userId: U });
@@ -108,5 +109,37 @@ describe("fasts", () => {
     expect(Date.parse(b.until)).toBeGreaterThan(Date.now() - 60000);
     expect(b.hr.map((p: [number, number]) => p[1])).toEqual([64]);
     await call("DELETE", `/fasts/${f.id}`);
+  });
+  it("starts only one of two starts sent at once (a double tap), and the table refuses a second running fast", async () => {
+    const both = await Promise.all([send("POST", "/fasts", { plan: "16:8" }), send("POST", "/fasts", { plan: "16:8" })]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 400]);
+    expect(JSON.stringify(both.find((r) => r.status === 400)!.body)).toContain("A fast is already running. End it first.");
+    const running = (await call("GET", "/fasts")).filter((f: any) => !f.endedAt);
+    expect(running).toHaveLength(1);
+    // past the start's own check (two servers' requests at the same moment) the index still says no
+    await expect(eng.db.admin.query("INSERT INTO fasts (id, user_id, started_at, target_h) VALUES ($1, $2, now() - interval '1 hour', 16)", [uuidv7(), U]))
+      .rejects.toThrow(/fasts_one_running/);
+    await call("DELETE", `/fasts/${running[0].id}`);
+  });
+  it("lists only the fasts that reach into a span when asked for one, however old", async () => {
+    const day = (d: number, h: number) => new Date(Date.UTC(2020, 0, d, h)).toISOString();
+    const old = await call("POST", "/fasts", { plan: "custom", targetH: 16, startedAt: day(1, 20) });
+    await call("PUT", `/fasts/${old.id}`, { endedAt: day(2, 12) });
+    const inSpan = (from: string, to: string) => eng.handle({ method: "GET", path: "/fasts", query: { from, to }, userId: U }).then((r) => (r.body as any[]).map((f) => f.id));
+    expect(await inSpan(day(2, 0), day(3, 0))).toEqual([old.id]);
+    expect(await inSpan(day(1, 0), day(1, 20))).toEqual([]);
+    expect(await inSpan(day(2, 12), day(3, 0))).toEqual([]);
+    await call("DELETE", `/fasts/${old.id}`);
+  });
+  it("migration 057 ends an older running fast when the next one started, then keeps one running", async () => {
+    const db = await pgliteDb("memory://");
+    await migrate(db, "056_fasts");
+    const u = uuidv7(), [a, b] = [uuidv7(), uuidv7()];
+    await db.admin.query("INSERT INTO users (id, username) VALUES ($1, 'm')", [u]);
+    await db.admin.query("INSERT INTO fasts (id, user_id, started_at, target_h) VALUES ($1, $3, '2026-12-01T20:00:00Z', 16), ($2, $3, '2026-12-01T20:00:05Z', 16)", [a, b, u]);
+    await migrate(db);
+    const rows = (await db.admin.query("SELECT id, ended_at FROM fasts ORDER BY started_at")).rows;
+    expect(rows.map((r: any) => [r.id, r.ended_at && new Date(r.ended_at).toISOString()])).toEqual([[a, "2026-12-01T20:00:05.000Z"], [b, null]]);
+    await db.close();
   });
 });

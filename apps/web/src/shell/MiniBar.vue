@@ -24,7 +24,7 @@ const route = useRoute(), router = useRouter();
 const showW = computed(() => !props.strip && !!active.data.value && route.name !== "workout");
 const showR = computed(() => !!recording.value && route.name !== "record");
 const showI = computed(() => ivRunning.value && route.name !== "timer");
-// a fast under way (M-301): the time so far against its length; it runs for hours, so its clock needs no more than minutes
+// a fast under way (M-301): the time so far against its length, to the second like the other bars
 const { running: fast, show: showF } = useFastBar();
 const fastNow = ref(Date.now());
 let fastTick: ReturnType<typeof setInterval> | undefined;
@@ -32,7 +32,7 @@ watch(showF, (on) => { clearInterval(fastTick); if (on) { fastNow.value = Date.n
 onBeforeUnmount(() => clearInterval(fastTick));
 const fastSoFar = computed(() => (fast.value ? fastSeconds(fast.value, fastNow.value) : 0));
 const fastDone = computed(() => !!fast.value && fastSoFar.value >= fast.value.targetH * 3600);
-const fastTo = computed(() => (fast.value ? `${fastDone.value ? "Length reached · " : ""}of ${fast.value.targetH} h` : ""));
+const fastTo = computed(() => (fast.value ? (fastDone.value ? "Length reached" : `Ends ${fmt.value.time(new Date(Date.parse(fast.value.startedAt) + fast.value.targetH * 3600_000).toISOString())}`) : ""));
 const fastGo = () => router.push(`/fasting/${fast.value!.id}`);
 // two or more bars on a phone take less room each
 const two = computed(() => [showW.value, showR.value, showI.value, showF.value].filter(Boolean).length > 1);
@@ -111,7 +111,7 @@ const recWhat = computed(() => (recType.value?.name ?? recTypeName()) + (recDist
       </div>
     </Transition>
     <Transition name="mb">
-      <div v-if="showF" class="minibar" role="button" :aria-label="`Fasting ${fastPlanName(fast!.plan, fast!.targetH)}: ${clock(fastSoFar)} ${fastTo}. Open it`" @click="fastGo">
+      <div v-if="showF" class="minibar" role="button" :aria-label="`Fasting ${fastPlanName(fast!.plan, fast!.targetH)}: ${clock(fastSoFar)} so far, ${fastTo}. Open it`" @click="fastGo">
         <span class="mb-live"><Icon name="clock" :size="18" /></span>
         <div class="grow" style="min-width:0">
           <div class="k">Fasting</div>

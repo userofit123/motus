@@ -12,6 +12,7 @@ import { FAST_PLANS, FAST_PLAN_OPTS, CUSTOM_FAST, FAST_MIN_H, FAST_MAX_H, fastPl
 import { useFasts, useSettings, useMe, loaded, useChange } from "../api/queries";
 import { api } from "../api/client";
 import { goBack } from "../core/leave";
+import { FAST_TOPICS } from "../core/fasting";
 import { confirm } from "../core/ask";
 import { toast } from "../core/toast";
 import { useFmt } from "../core/format";
@@ -96,9 +97,8 @@ const tiles = computed<Tile[]>(() => {
 });
 const mins = (m: number) => fmt.value.dur(m * 60, true);
 
-const TOPICS = ["fasts", "goals", "home"];
-const editF = useChange((id: string, b: Record<string, unknown>) => api.put(`/fasts/${id}`, b), TOPICS, { quiet: true });
-const delF = useChange((id: string) => api.del(`/fasts/${id}`), TOPICS);
+const editF = useChange((id: string, b: Record<string, unknown>) => api.put(`/fasts/${id}`, b), FAST_TOPICS, { quiet: true });
+const delF = useChange((id: string) => api.del(`/fasts/${id}`), FAST_TOPICS);
 const timing = ref(false);
 const saveTimes = async (startedAt: string, endedAt: string | null) => { await editF.run(f.value!.id, f.value!.endedAt ? { startedAt, endedAt } : { startedAt }); timing.value = false; };
 // change window: the same tiles as starting a fast

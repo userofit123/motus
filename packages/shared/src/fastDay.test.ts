@@ -21,4 +21,16 @@ describe("fastDaySpans", () => {
     expect(fastDaySpans([over, later], ...day1).map((s) => s.id)).toEqual(["f3", "f1"]);
     expect(fastDaySpans([later], ...day2)).toEqual([]);
   });
+  it("fills the middle day of a 3-day fast from midnight to midnight", () => {
+    const long = { id: "f4", startedAt: "2026-03-09T18:00:00Z", endedAt: "2026-03-11T06:00:00Z" };
+    expect(fastDaySpans([long], ...day1)).toEqual([{ id: "f4", a: day1[0], b: day1[1], running: false }]);
+    expect(fastDaySpans([long], ...day2)).toEqual([{ id: "f4", a: day2[0], b: t("2026-03-11T06:00:00Z"), running: false }]);
+  });
+  it("cuts at a 23 h day's own midnights (clocks forward)", () => {
+    // Europe/London on 2026-03-29: midnight is 00:00 UTC, the next one 23:00 UTC
+    const short = [t("2026-03-29T00:00:00Z"), t("2026-03-29T23:00:00Z")] as const;
+    const f = { id: "f5", startedAt: "2026-03-28T20:00:00Z", endedAt: "2026-03-30T08:00:00Z" };
+    expect(fastDaySpans([f], ...short)).toEqual([{ id: "f5", a: short[0], b: short[1], running: false }]);
+    expect(short[1] - short[0]).toBe(23 * 3600_000);
+  });
 });

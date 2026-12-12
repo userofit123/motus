@@ -955,6 +955,8 @@ html.phone .pshell.withbar2 .syncpill { bottom: calc(var(--tabh) + var(--sb) + 1
 html.phone .pshell.withbar3 .syncpill { bottom: calc(var(--tabh) + var(--sb) + 184px); }
 html.phone .pshell.withbar4 .syncpill { bottom: calc(var(--tabh) + var(--sb) + 236px); }
 html.phone:has(.pshell.withbar2) .tst { bottom: calc(var(--tabh) + 132px + var(--sb)); }
+html.phone:has(.pshell.withbar3) .tst { bottom: calc(var(--tabh) + 184px + var(--sb)); }
+html.phone:has(.pshell.withbar4) .tst { bottom: calc(var(--tabh) + 236px + var(--sb)); }
 /* pull to refresh (shell/PullRefresh.vue): a round bubble (the offline pill's surface and border, the menus' and toasts'
    shadow) that comes down under the top bar with
    the finger (--ptr, after resistance) and fades in over the first part of the pull (--ptrp: 0-1, 1 = a release refreshes);

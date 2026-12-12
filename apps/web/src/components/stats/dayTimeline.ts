@@ -8,8 +8,8 @@
 import { computed, ref, onScopeDispose, type Ref } from "vue";
 import { useQuery, keepPreviousData } from "@tanstack/vue-query";
 import { api } from "../../api/client";
-import { useFasts, useSettings, type HealthDay } from "../../api/queries";
-import { fastDaySpans, type FastSpan } from "@motus/shared";
+import { useSettings, type HealthDay } from "../../api/queries";
+import { fastDaySpans, type Fast, type FastSpan } from "@motus/shared";
 import { hrSamples } from "../../core/heart";
 import { nightSegments, hasStages, LANES, type Seg, type SleepRecord } from "../../core/sleep";
 import { midnight, nextMidnight } from "./daySessions";
@@ -45,8 +45,11 @@ export function useDayTimeline(date: Ref<string>, day: Ref<HealthDay | null | un
   const sleepQ = useQuery({ queryKey: computed(() => ["readings", "night", "sleep", date.value, t0.value]), enabled: on(() => !!night.value), retry: false,
     queryFn: () => api.get<{ records: SleepRecord[] }>("/health/records", { type: "sleep", from: iso(t0.value - 3600_000), to: iso(t1.value + 3600_000) }) });
   // the Fasted row: fasts are not the band's, so it needs neither the band nor `enabled`, only the feature; a running
-  // fast's bar grows with the minute
-  const settings = useSettings(), fastsQ = useFasts(computed(() => !!settings.value.features.fasting)), now = ref(Date.now());
+  // fast's bar grows with the minute. Only the fasts that reach into this day, so a day older than the newest 100 fasts
+  // still has its row; under "fasts", so a change to any fast reloads it
+  const settings = useSettings(), now = ref(Date.now());
+  const fastsQ = useQuery({ queryKey: computed(() => ["fasts", "day", date.value]), enabled: computed(() => !!settings.value.features.fasting),
+    queryFn: () => api.get<Fast[]>("/fasts", { from: iso(from.value), to: iso(to.value) }) });
   const tick = setInterval(() => { now.value = Date.now(); }, 60_000);
   onScopeDispose(() => clearInterval(tick));
   const fast = computed(() => (settings.value.features.fasting ? fastDaySpans(fastsQ.data.value ?? [], from.value, to.value, now.value) : []));
