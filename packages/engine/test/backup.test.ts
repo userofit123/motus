@@ -192,6 +192,21 @@ describe("an older backup", () => {
     expect(back.tables.activities.length).toBe(old.tables.activities.length);
   });
 
+  it("gives back Meditation when a file from before it replaces the types, and adds nothing to a merge (M-302)", async () => {
+    const old = JSON.parse(JSON.stringify(file));
+    old.schema = 54;
+    old.tables.activity_types = old.tables.activity_types.filter((t: any) => t.slug !== "meditation");
+    const M = uuidv7();
+    await B.db.admin.query("INSERT INTO users (id, username) VALUES ($1,'med')", [M]);
+    const slugs = async () => (await call(B, M, "GET", "/activity-types")).map((t: any) => t.slug);
+    await call(B, M, "POST", "/import", { data: old, mode: "replace" });
+    expect(await slugs()).toContain("meditation");
+    // removed by the person, then an old file merged in: stays removed
+    await call(B, M, "DELETE", "/activity-types/meditation");
+    await call(B, M, "POST", "/import", { data: old, mode: "merge" });
+    expect(await slugs()).not.toContain("meditation");
+  });
+
   it("leaves out a column that a newer Motus dropped instead of failing the whole restore", async () => {
     const old = JSON.parse(JSON.stringify(file));
     for (const s of old.tables.routine_sets) s.some_dropped_column = 1;

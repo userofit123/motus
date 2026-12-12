@@ -105,7 +105,7 @@ export const localYmd = ymd;
 // tomorrow by calendar (not now + 24h, which lands on the wrong day across a clock change)
 export const tomorrowYmd = () => { const n = new Date(); return ymd(new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1)); };
 // the icon for an activity type: its own for the common ones, else the general one (shared by Home and History)
-const ACTIVITY_ICONS = ["walk", "run", "cycle", "hike", "swim", "yoga"];
+const ACTIVITY_ICONS = ["walk", "run", "cycle", "hike", "swim", "yoga", "meditation"];
 /** A finished session's average heart rate as a DotLine part (a heart and "112 bpm"), for list entries' second line
  *  (History, Home, Today); null without one: the band's fills in once it has synced. */
 export const hrPart = (x: { kind?: string; avgHr?: number | string | null }) =>

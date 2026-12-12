@@ -16,7 +16,7 @@ const EXPORT_FORMAT = 1;
 // The schema a file was written with: the number of migrations (migrate.ts) when it was made, so a restore knows which
 // of their changes to existing rows the file's rows still need. A test keeps it equal to the number of migrations, so a
 // new one is checked against backups (does the file carry it, does an older file need converting).
-const BACKUP_SCHEMA = 54; // 40: health_records (an older file has none: nothing to convert); 41: its trigger only; 42, 43: health_record_reads, not in backups; 44: health_records.apps, worked out again by its trigger on restore; 45: more record types (nothing to convert; an older version refuses the file, its rows would break the type check); 46: health_imports.linked, apart and span (an older file has none: its sessions stay as they were, unlinked; their span filled in as 046 did, SINCE.sessionSpans); 47: health_imports.copied and activities.edited_at (an older file has none: nothing to take back, nothing marked edited); 48: band_link_pass, not in backups (a restore runs the linking pass again); 49: sync_resets, not in backups (a restore sets it); 50: a function only; 51: programs.start_date may be empty (an older file always has one: nothing to convert; an older version refuses the file, a program with no date would break its NOT NULL); 52: programs.counts_from (an older file has none: a program with no date counts from when it was made, as before); 53: programs.goal (an older file has none: its programs take the default, muscle size; an older version refuses the file, as it has no such column); 54: built-in exercises only (push or pull fixed on the catalog, nothing in a backup)
+const BACKUP_SCHEMA = 55; // 40: health_records (an older file has none: nothing to convert); 41: its trigger only; 42, 43: health_record_reads, not in backups; 44: health_records.apps, worked out again by its trigger on restore; 45: more record types (nothing to convert; an older version refuses the file, its rows would break the type check); 46: health_imports.linked, apart and span (an older file has none: its sessions stay as they were, unlinked; their span filled in as 046 did, SINCE.sessionSpans); 47: health_imports.copied and activities.edited_at (an older file has none: nothing to take back, nothing marked edited); 48: band_link_pass, not in backups (a restore runs the linking pass again); 49: sync_resets, not in backups (a restore sets it); 50: a function only; 51: programs.start_date may be empty (an older file always has one: nothing to convert; an older version refuses the file, a program with no date would break its NOT NULL); 52: programs.counts_from (an older file has none: a program with no date counts from when it was made, as before); 53: programs.goal (an older file has none: its programs take the default, muscle size; an older version refuses the file, as it has no such column); 54: built-in exercises only (push or pull fixed on the catalog, nothing in a backup); 55: Meditation is a built-in activity type (a replace with an older file adds it, SINCE.meditation)
 const NEWER = "This backup is from a newer version of Motus. Update the app first.";
 const DAMAGED = "This backup is damaged and can't be restored.";
 /** The schema a file says it has (refused when newer than this version, or not a whole number from 0 up), or
@@ -36,6 +36,7 @@ function fileSchema(data: any): number | undefined {
 const SINCE = {
   reminderBody: [14, "2026-11-08T23:55:39Z"], history: [16, "2026-11-08T23:55:39Z"], repRange: [22, "2026-11-10T23:52:11Z"],
   homePins: [26, "2026-11-13T23:53:22Z"], goalTitles: [33, "2026-11-14T22:32:54Z"], sessionSpans: [46, "2026-11-16T00:37:36Z"],
+  meditation: [55, "2026-12-12T00:00:00Z"],
 } as const;
 const madeBefore = (data: any, [n, at]: readonly [number, string]) =>
   data.schema !== undefined ? Number(data.schema) < n : String(data.exportedAt ?? "") < at;
@@ -308,6 +309,11 @@ export async function importAll(ctx: Ctx, data: any, mode: "replace" | "merge") 
   if (Array.isArray(data.tables.health_imports) && data.tables.health_imports.length && madeBefore(data, SINCE.sessionSpans))
     await q.exec(`UPDATE health_imports h SET span_start = a.started_at, span_end = a.ended_at FROM activities a
       WHERE h.kind = 'activity' AND h.span_start IS NULL AND a.id::text = h.ref`);
+  // a file from before Meditation was built in (055) replacing the types: the account gets it back, as 055 gave it, with
+  // the same id. Only on a replace: a merge leaves the types as they are here, and one removed here stays removed
+  if (mode === "replace" && Array.isArray(data.tables.activity_types) && data.tables.activity_types.length && madeBefore(data, SINCE.meditation))
+    await q.query(`INSERT INTO activity_types (id, user_id, slug, name, icon, has_distance, has_gps, has_steps)
+      VALUES (md5($1::text || ':meditation')::uuid, $1::uuid, 'meditation', 'Meditation', 'meditation', false, false, false) ON CONFLICT DO NOTHING`, [ctx.userId]);
   // a replace deletes only the rows this copy had: a device's copy that holds a row it never got here (one refused
   // when sent, M-257) would keep it beside the restored ones, so every device makes its copy again (modules/sync.ts pull)
   if (mode === "replace") await q.query(`INSERT INTO sync_resets (user_id, seq) SELECT $1, coalesce(max(seq), 0) FROM sync_log

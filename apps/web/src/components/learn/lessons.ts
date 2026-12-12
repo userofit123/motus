@@ -92,7 +92,7 @@ export const LESSONS = {
           ref: "Paluch AE, et al. Daily steps and all-cause mortality: a meta-analysis of 15 international cohorts. The Lancet Public Health, 2022; 7(3): e219-e228" },
       ] },
       { heading: "How Motus counts", rows: [
-        { icon: "bolt", t: "Active minutes", s: `Every workout and recorded activity except stretching and yoga, plus other minutes your watch or band recorded at ${pct(MODERATE_FROM)} or more of your max heart rate, against ${WEEKLY_ACTIVE_MIN} a week. A walk recorded during a workout counts its time once, and a workout longer than 4 hours doesn't count, since it was most likely left running. Minutes at ${pct(VIGOROUS_FROM)} or more count double`, r: points(ACTIVITY_WEIGHTS.minutes) },
+        { icon: "bolt", t: "Active minutes", s: `Every workout and recorded activity except stretching, yoga and meditation, plus other minutes your watch or band recorded at ${pct(MODERATE_FROM)} or more of your max heart rate, against ${WEEKLY_ACTIVE_MIN} a week. A walk recorded during a workout counts its time once, and a workout longer than 4 hours doesn't count, since it was most likely left running. Minutes at ${pct(VIGOROUS_FROM)} or more count double`, r: points(ACTIVITY_WEIGHTS.minutes) },
         { icon: "steps", t: "Daily steps", s: "Your average a day, against 8,000 (6,000 from 60): where the benefit starts to level off", r: points(ACTIVITY_WEIGHTS.steps) },
         { icon: "heart", t: "Max heart rate", s: "The one you set in Body, or 220 minus your age" },
       ] },

@@ -6,6 +6,7 @@ import { uuidv7 } from "../src/ids";
 import { occurrences } from "../src/modules/schedule";
 import { routeStats, routeSplits, addStepReading, stepsPaused, takesPoint, MotionSteps, STEP_RUN, type StepState } from "@motus/shared";
 import { parseTrack } from "../src/modules/activities";
+import { migrate } from "../src/migrate";
 
 let eng: Engine, U: string;
 const call = async (method: string, path: string, body?: unknown, query?: Record<string, string>) => {
@@ -258,6 +259,37 @@ describe("activities", () => {
     // unset, as an older app's sync or backup leaves it
     await eng.db.admin.query("UPDATE activity_types SET has_steps = NULL WHERE user_id = $1 AND slug IN ('walk', 'cycle', $2)", [U, slug]);
     expect(await steps()).toMatchObject({ walk: true, cycle: false, [slug]: false });
+  });
+  it("gives an account made before Meditation the type, the same row in every copy, and leaves one added by hand (M-302)", async () => {
+    const db = await pgliteDb("memory://");
+    await migrate(db, "054_exercise_force_fixes");
+    const a = uuidv7(), b = uuidv7(), c = uuidv7();
+    await db.admin.query("INSERT INTO users (id, username) VALUES ($1, 'a'), ($2, 'b'), ($3, 'c')", [a, b, c]);
+    // a has the old built-in types, b added its own Meditation, c has none yet (it gets them all when it first asks)
+    await db.admin.query(`INSERT INTO activity_types (id, user_id, slug, name, icon, has_distance) VALUES ($1, $4, 'walk', 'Walk', 'walk', true),
+      ($2, $5, 'walk', 'Walk', 'walk', true), ($3, $5, 'meditation', 'Sitting', 'activity', false)`, [uuidv7(), uuidv7(), uuidv7(), a, b]);
+    await migrate(db);
+    const rows = (await db.admin.query("SELECT id::text AS id, user_id::text AS u, name, icon, has_distance, has_gps, has_steps FROM activity_types WHERE slug = 'meditation' ORDER BY name")).rows;
+    expect(rows).toMatchObject([
+      { u: a, name: "Meditation", icon: "meditation", has_distance: false, has_gps: false, has_steps: false },
+      { u: b, name: "Sitting", icon: "activity" },
+    ]);
+    // the id comes from the account's: another copy running this makes the same row, so a sync never holds two
+    const again = await pgliteDb("memory://");
+    await migrate(again, "054_exercise_force_fixes");
+    await again.admin.query("INSERT INTO users (id, username) VALUES ($1, 'a')", [a]);
+    await again.admin.query("INSERT INTO activity_types (id, user_id, slug, name) VALUES ($1, $2, 'walk', 'Walk')", [uuidv7(), a]);
+    await migrate(again);
+    expect((await again.admin.query("SELECT id::text AS id FROM activity_types WHERE slug = 'meditation'")).rows[0].id).toBe(rows[0].id);
+    // not logged for sync: every copy makes its own
+    expect((await db.admin.query("SELECT count(*)::int AS n FROM sync_log WHERE tbl = 'activity_types' AND pk->>'id' = $1", [rows[0].id])).rows[0].n).toBe(0);
+    await db.close(); await again.close();
+  });
+  it("has Meditation among a new account's types, logged without a distance", async () => {
+    const types = await call("GET", "/activity-types");
+    expect(types.find((t: any) => t.slug === "meditation")).toMatchObject({ name: "Meditation", icon: "meditation", hasDistance: false, hasGps: false, hasSteps: false });
+    const { id } = await call("POST", "/activities", { type: "meditation", startedAt: "2026-10-30T07:00:00Z", durationS: 900 });
+    expect((await call("GET", "/activities")).find((x: any) => x.id === id)).toMatchObject({ type: "meditation", durationS: 900 });
   });
   it("counts steps reported while Pause's or Resume's reading is on its way on the side of the one asked first", () => {
     // nothing on its way: as the recording is now

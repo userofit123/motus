@@ -17,6 +17,7 @@ const DEFAULT_TYPES: ActivityType[] = [
   { slug: "swim", name: "Swim", icon: "swim", hasDistance: true, hasGps: false },
   { slug: "yoga", name: "Yoga", icon: "yoga", hasDistance: false, hasGps: false },
   { slug: "stretching", name: "Stretching", icon: "stretch", hasDistance: false, hasGps: false },
+  { slug: "meditation", name: "Meditation", icon: "meditation", hasDistance: false, hasGps: false },
   { slug: "sport", name: "Sport", icon: "sport", hasDistance: false, hasGps: false },
   { slug: "rowing", name: "Rowing", icon: "row", hasDistance: true, hasGps: false },
   { slug: "elliptical", name: "Elliptical", icon: "activity", hasDistance: true, hasGps: false },

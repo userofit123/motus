@@ -41,9 +41,9 @@ export const HEALTH_SOURCE = "health_connect";
 const bandNum = (v: unknown, max: number) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= max ? v : null);
 // an activity's band data has settled: it has synced by then, or never will (the app uses the same 3 days)
 const SETTLED_MS = 3 * 86400000;
-/** The built-in activity types of light effort (2024 Compendium: stretching and hatha yoga under 3 METs), which the
- *  Activity score doesn't count as active minutes; every other recorded activity is moderate */
-const LIGHT_TYPES = ["stretching", "yoga"];
+/** The built-in activity types of light effort (2024 Compendium: stretching and hatha yoga under 3 METs, meditation
+ *  about 1), which the Activity score doesn't count as active minutes; every other recorded activity is moderate */
+const LIGHT_TYPES = ["stretching", "yoga", "meditation"];
 
 // The average to keep when new band readings come in: one typed in stays; the band's own (the one its earlier readings
 // gave, within rounding of the thinned series) follows as more of them arrive
@@ -1067,9 +1067,9 @@ export function healthRoutes(r: Router) {
     const ns = (await nights(ctx, "n.date >= $1::date AND n.date <= $2::date", [from, today], false)).map((n) => scoreNightOf(n, tz)).filter((n) => isNight(n.asleepMin / 60));
 
     // activity (M-268): the week's sessions, finished workouts and every recorded activity (built-in or one you added:
-    // climbing, padel...) but stretching and yoga, count as moderate minutes. WHO's examples of moderate activity are
+    // climbing, padel...) but stretching, yoga and meditation, count as moderate minutes. WHO's examples of moderate activity are
     // brisk walking and the like, and the 2024 Compendium of Physical Activities puts resistance training at 3.5-6 METs,
-    // moderate (3-6), and stretching and hatha yoga under 3, light. They count whether or not heart rate was recorded: a
+    // moderate (3-6), and stretching, hatha yoga and meditation under 3, light. They count whether or not heart rate was recorded: a
     // band reads every few minutes and lifting or walking keeps the heart under the moderate line (64% of max) most of the
     // time, so heart rate alone gave a week of 7 workouts and 10 walks 20 minutes. On top, the band's own minutes at
     // moderate or vigorous effort outside the sessions (a cycle to work nobody recorded); a vigorous reading inside a

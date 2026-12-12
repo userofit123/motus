@@ -59,7 +59,7 @@ export function scoreRow(p: ScorePart, num: Num): ScoreRow {
       const out = x(p, "nights") - p.target;
       return { key: p.key, icon: "bed", t: "Stayed asleep", s: `Nights asleep 85% of the time or more · average ${pctDown(x(p, "avg"))}%${out > 0 ? ` · time awake not recorded on ${nightsN(out)}` : ""}`, r: of(p), tone }; }
     case "regularity": return { key: p.key, icon: "clock", t: "Regular times", s: "Nights within an hour of your usual bed and wake times", r: of(p), tone };
-    // what counts under the title (workouts, every recorded activity but stretching and yoga, and the band's brisk
+    // what counts under the title (workouts, every recorded activity but stretching, yoga and meditation, and the band's brisk
     // minutes, M-268), never a "Moderate" title, which
     // is Heart's 70 % zone; vigorous minutes said only when there are some, since they make the result more than the
     // minutes; the icon is zone minutes' bolt (heartPulse is the resting heart rate)

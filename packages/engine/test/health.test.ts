@@ -810,7 +810,7 @@ describe("readiness", () => {
     expect(r.activity.parts[0]).toMatchObject({ key: "minutes", value: 115, target: 150, extra: { moderate: 95, vigorous: 10 } });
   });
 
-  it("counts every recorded activity but stretching and yoga, and no workout left running or without an end (M-268)", async () => {
+  it("counts every recorded activity but stretching, yoga and meditation, and no workout left running or without an end (M-268)", async () => {
     const S = uuidv7();
     await eng.db.admin.query("INSERT INTO users (id, username) VALUES ($1, 'm268b')", [S]);
     const as = async (method: string, path: string, body?: unknown, query?: Record<string, string>) => (await eng.handle({ method, path, body, query, userId: S })).body as any;
@@ -824,11 +824,12 @@ describe("readiness", () => {
       await eng.db.admin.query("INSERT INTO hr_days (user_id, date, hr) VALUES ($1, $2, $3)", [S, day(n), JSON.stringify(hr)]);
     }
     const act = (type: string, start: string, s: number) => eng.db.admin.query("INSERT INTO activities (id, user_id, type, started_at, duration_s) VALUES ($1, $2, $3, $4, $5)", [uuidv7(), S, type, start, s]);
-    // time-only types count (an hour of sport, half an hour of a type the person added); stretching and yoga don't
+    // time-only types count (an hour of sport, half an hour of a type the person added); stretching, yoga and meditation don't
     await act("sport", at(1, "12:00"), 3600);
     await act("padel", at(2, "12:00"), 1800);
     await act("stretching", at(3, "12:00"), 1200);
     await act("yoga", at(3, "18:00"), 1800);
+    await act("meditation", at(3, "21:00"), 1200);
     const workout = (start: string, end: string | null) => eng.db.admin.query("INSERT INTO workouts (id, user_id, name, status, started_at, ended_at, paused_s) VALUES ($1, $2, 'W', 'completed', $3, $4, 0)", [uuidv7(), S, start, end]);
     // a 5-hour workout was left running, one without an end has no time: neither counts; a 60-minute one does
     await workout(at(4, "10:00"), at(4, "15:00"));
