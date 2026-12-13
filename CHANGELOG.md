@@ -2,6 +2,10 @@
 
 The top entry's version is the one the release workflow publishes. Add a new `## [x.y.z]` section to release.
 
+## [0.1.53] - 2026-12-13
+
+- During a workout, each exercise shows its planned rep range under its name. The exercise's ⋮ menu has "This exercise in the routine" and the workout's ⋮ menu has "Routine details"; both open a popup with the routine's plan, and notes and reminders in it link back to the workout.
+
 ## [0.1.52] - 2026-12-13
 
 - A fast now shows which phase your body is in (fed, fasting, fat burning and so on), with how long you have been in it and what comes next.
