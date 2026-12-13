@@ -60,8 +60,8 @@ describe("fasts", () => {
     await call("PUT", `/fasts/${first.id}`, { endedAt: hoursAgo(23) });
   });
   it("counts finished fasts in fasting goals, and never as training", async () => {
-    const g = await call("POST", "/goals", { metric: "fasts", target: 3, period: "week" });
-    const h = await call("POST", "/goals", { metric: "fasting_h", target: 20, period: "week" });
+    const g = await call("POST", "/goals", { metric: "fasts", target: 3, period: "month" });
+    const h = await call("POST", "/goals", { metric: "fasting_h", target: 20, period: "month" });
     // the 17 h 16:8 fast reached its length; the 10 h custom one (15 h aimed for) didn't
     expect((await call("GET", `/goals/${g.id}`)).progress.current).toBe(1);
     expect((await call("GET", `/goals/${h.id}`)).progress.current).toBeCloseTo(27, 0);

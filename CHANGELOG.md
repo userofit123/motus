@@ -2,6 +2,13 @@
 
 The top entry's version is the one the release workflow publishes. Add a new `## [x.y.z]` section to release.
 
+## [0.1.52] - 2026-12-13
+
+- A fast now shows which phase your body is in (fed, fasting, fat burning and so on), with how long you have been in it and what comes next.
+- Each fast's page shows the time and your heart rate in every phase, and Stats has a heart rate by phase chart.
+- The Home fasting card is redesigned with a ring that counts down to the end of your fast, and it names the current and next phase.
+- The Fasting page's eating window and scheduled fast count down too, and the small rings keep long times and labels inside.
+
 ## [0.1.51] - 2026-12-12
 
 - The Fasting schedule now says the times: when each fast starts and ends, the eating window, and when the next fast ends.
