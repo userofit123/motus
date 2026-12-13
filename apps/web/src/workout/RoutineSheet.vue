@@ -8,6 +8,7 @@ import { useRoutine, useRoutines, useNotes } from "../api/queries";
 import Sheet from "../components/Sheet.vue";
 import DotLine from "../components/DotLine.vue";
 import RoutineExerciseCard from "../components/RoutineExerciseCard.vue";
+import { ApiError } from "../api/client";
 import { useWorkout } from "./useWorkout";
 
 const props = defineProps<{ routineId: string; focus?: string | null }>();
@@ -39,7 +40,7 @@ watch(routine, async (x) => {
       <p v-if="routine.description" class="muted rsh-desc">{{ routine.description }}</p>
       <RoutineExerciseCard v-for="e in routine.exercises" :key="e.id" :data-re="e.id" :e="e" :routine-id="routineId" :routine-name="routine.name" :notes="shown(e.id)" :workout-id="W.state.w?.id" />
     </div>
-    <div v-else-if="r.isError.value && (r.error.value as any)?.status === 404" class="empty"><b>Routine not found</b>It may have been deleted since this workout started.</div>
+    <div v-else-if="r.isError.value && r.error.value instanceof ApiError && r.error.value.status === 404" class="empty"><b>Routine not found</b>It may have been deleted since this workout started.</div>
     <div v-else-if="r.isError.value" class="empty"><b>Couldn't load the routine</b>{{ (r.error.value as Error | null)?.message }}<br /><button class="btn tonal" @click="r.refetch()">Try again</button></div>
     <div v-else class="empty">Loading…</div>
   </Sheet>
