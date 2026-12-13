@@ -2,7 +2,7 @@
 // One exercise in the running workout: its reminders and pinned notes when it comes up (and the notes written in it), and the sets table
 // (Previous · kg · Reps · ✓). The routine's numbers are already filled in (last time's in an empty workout); tap Previous to copy it, tick to log the set.
 import { computed, ref, watch, nextTick, onBeforeUnmount } from "vue";
-import { exerciseComplete, nextSet, usesWeight, usesReps, usesDuration, usesDistance, toM, fromM, parseQuick, warmups, muscleName, sideJoins, restDefaultsOf, refitSet, keepsWeight, type Tracking, type WorkoutExercise, type WorkoutSet } from "@motus/shared";
+import { exerciseComplete, nextSet, usesWeight, usesReps, usesDuration, usesDistance, toM, fromM, parseQuick, warmups, muscleName, sideJoins, restDefaultsOf, refitSet, keepsWeight, progresses, progressionOf, progressionDefaultsOf, type Tracking, type WorkoutExercise, type WorkoutSet } from "@motus/shared";
 import { joinRest } from "../core/plannedRest";
 import { SET_KINDS, setNo as setNoOf, sideJoinCls } from "../core/format";
 import { useWorkout, exerciseNoteSheet } from "./useWorkout";
@@ -15,6 +15,8 @@ import { beep, restOver } from "./runtime";
 import { sidesItem } from "../core/sides";
 import { useNoteMenu } from "../core/noteMenu";
 import { trackItem } from "../core/track";
+import { rangeText } from "../core/progression";
+import { useRoutine } from "../api/queries";
 import Icon from "../components/Icon.vue";
 import Menu from "../components/Menu.vue";
 import NoteItem from "../components/NoteItem.vue";
@@ -22,6 +24,7 @@ import ReminderItem from "../components/ReminderItem.vue";
 import ExercisePicker from "../components/ExercisePicker.vue";
 import RestPicker from "../components/RestPicker.vue";
 import PlateSheet from "./PlateSheet.vue";
+import RoutineSheet from "./RoutineSheet.vue";
 
 const props = defineProps<{ e: WorkoutExercise; index: number }>();
 const W = useWorkout();
@@ -89,6 +92,19 @@ let rH: ReturnType<typeof setInterval> | null = null;
 function toggleRepTimer() { repTimer.value = !repTimer.value; if (rH) clearInterval(rH); rH = null; if (repTimer.value) rH = setInterval(() => beep(), (props.e.repRestS ?? 15) * 1000); }
 onBeforeUnmount(() => { stopTimed(false); if (rH) clearInterval(rH); });
 
+// its place in the routine (none when added during the workout or swapped for another): the routine's popup opens at
+// it, and its rep range shows under the name, so the top of the range is in sight while logging (M-314)
+const routineId = computed(() => W.state.w?.routineId ?? "");
+const routine = useRoutine(routineId);
+const planned = computed<any>(() => (props.e.routineExerciseId && !props.e.swapped ? routine.data.value?.exercises?.find((x: any) => x.id === props.e.routineExerciseId) ?? null : null));
+// the range the reps move in (its Progression's, or Settings'); none where Progression is off or the numbers are fixed
+const range = computed(() => {
+  const re = planned.value;
+  if (!re || re.fixed || !progresses(tr.value) || !usesReps(tr.value)) return null;
+  const p = progressionOf(re.progression, progressionDefaultsOf(W.settings.value));
+  return p.mode === "off" ? null : rangeText(p.repsMin, p.repsMax);
+});
+const planOpen = ref(false);
 const picking = ref<null | "replace">(null), alts = ref<any[]>([]), restEdit = ref<null | "between" | "after">(null), plates = ref<number | null>(null);
 const skip = () => W.skipExercise(props.e);
 async function openReplace() { alts.value = await api.get(`/exercises/${props.e.exerciseId}/alternatives`).catch(() => []); picking.value = "replace"; }
@@ -129,6 +145,7 @@ function retrack(before: Tracking, after: Tracking) {
 // in groups: what it is and reminders, doing it or not, its rests and tools, then Remove on its own
 const menu = computed(() => [
   { label: "About this exercise", icon: "info", run: () => (exerciseSheet.value = props.e.exerciseId) },
+  { label: "Its plan in the routine", hint: "Sets, rests and rep range", icon: "routines", run: () => (planOpen.value = true), hidden: !planned.value },
   { label: "Remind me next time", icon: "bell", run: () => (reminderSheet.value = { targetType: "exercise", targetId: props.e.exerciseId, label: props.e.exercise.name, scopeRoutineId: props.e.routineExerciseId && !props.e.swapped ? W.state.w?.routineId : null, routineName: W.state.w?.name, workoutId: W.state.w?.id }) },
   { label: "Skip", sep: true, icon: "skip", run: skip, hidden: props.e.status === "skipped" },
   { label: "Bring it back", icon: "refresh", run: () => W.setStatus(props.e, exerciseComplete(props.e.sets) ? "done" : "pending"), hidden: props.e.status !== "skipped" },
@@ -184,7 +201,7 @@ const nowId = computed(() => (W.state.active === props.index ? nextSet(visibleSe
       <div class="thumb lg click" @click="exerciseSheet = e.exerciseId"><img v-if="e.exercise?.images?.[0]" :src="mediaUrl(e.exercise.images[0])" alt="" /><Icon v-else name="dumbbell" /></div>
       <div class="grow">
         <h3 @click="exerciseSheet = e.exerciseId">{{ e.exercise?.name }}</h3>
-        <div class="tiny" style="margin-top:3px">{{ e.exercise?.primaryMuscles.map(muscleName).join(", ") }}{{ sided ? " · one side at a time" : "" }}{{ e.superset ? ` · superset ${e.superset}` : "" }}{{ e.status === "skipped" ? ` · skipped${e.skipReason ? " (" + e.skipReason + ")" : ""}` : "" }}</div>
+        <div class="tiny" style="margin-top:3px">{{ e.exercise?.primaryMuscles.map(muscleName).join(", ") }}{{ range ? ` · target ${range}` : "" }}{{ sided ? " · one side at a time" : "" }}{{ e.superset ? ` · superset ${e.superset}` : "" }}{{ e.status === "skipped" ? ` · skipped${e.skipReason ? " (" + e.skipReason + ")" : ""}` : "" }}</div>
       </div>
       <Menu :items="menu" />
     </div>
@@ -232,6 +249,7 @@ const nowId = computed(() => (W.state.active === props.index ? nextSet(visibleSe
     <RestPicker v-if="restEdit" :title="restEdit === 'between' ? 'Rest between sets' : 'Rest after this exercise'" :value="restEdit === 'between' ? e.restS : e.restAfterS" :default-label="'Default'" @close="restEdit = null"
       @pick="(v) => { W.patchExercise(e, restEdit === 'between' ? { restS: v } : { restAfterS: v }); restEdit = null; }" />
     <PlateSheet v-if="plates != null" :kg="plates" @close="plates = null" />
+    <RoutineSheet v-if="planOpen && planned" :routine-id="routineId" :focus="planned.id" @close="planOpen = false" />
   </div>
 </template>
 

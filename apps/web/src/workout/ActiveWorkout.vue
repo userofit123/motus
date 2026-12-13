@@ -29,6 +29,7 @@ import FinishSheet from "./FinishSheet.vue";
 import WorkoutSoFar from "./WorkoutSoFar.vue";
 import ExercisePicker from "../components/ExercisePicker.vue";
 import WorkoutSettings from "../components/WorkoutSettings.vue";
+import RoutineSheet from "./RoutineSheet.vue";
 import Sparkline from "../components/Sparkline.vue";
 import { useSettings } from "../api/queries";
 import { useLiveHr } from "../native/health";
@@ -41,7 +42,7 @@ watch(() => W.state.cur, (n, o) => { exDir.value = n >= o ? "nx" : "pv"; });
 const w = computed(() => W.state.w);
 const fmt = W.fmt;
 // leaving: Finish or Cancel is moving on to the next page
-const finishing = ref(false), leaving = ref(false), adding = ref(false), settingsOpen = ref(false), listOpen = ref(false);
+const finishing = ref(false), leaving = ref(false), adding = ref(false), settingsOpen = ref(false), listOpen = ref(false), routineOpen = ref(false);
 const overrides = computed({ get: () => (w.value?.settings ?? {}) as Record<string, unknown>, set: (v) => W.patchWorkout({ settings: v }) });
 // keys on a computer: Space ticks the next set, arrows move between exercises
 function key(ev: KeyboardEvent) {
@@ -168,7 +169,9 @@ const topLabel = computed(() => {
 const menu = computed(() => [
   { label: "Add exercise", icon: "plus", run: () => (adding.value = true) },
   { label: "Reorder exercises", icon: "routines", run: () => (listOpen.value = true), hidden: !isPhone.value },
-  { label: "Workout note", sep: true, icon: "note", run: () => (noteSheet.value = { targets: [{ type: "workout", id: w.value!.id, label: "This workout" }, ...(w.value!.routineId ? [{ type: "routine", id: w.value!.routineId, label: "The whole routine" }] : [])], workoutId: w.value!.id }) },
+  // the routine's plan over the workout, so checking it doesn't mean minimising (M-314)
+  { label: "Routine details", hint: "Every exercise's sets, rests and rep range", sep: true, icon: "info", run: () => (routineOpen.value = true), hidden: !w.value?.routineId },
+  { label: "Workout note", icon: "note", run: () => (noteSheet.value = { targets: [{ type: "workout", id: w.value!.id, label: "This workout" }, ...(w.value!.routineId ? [{ type: "routine", id: w.value!.routineId, label: "The whole routine" }] : [])], workoutId: w.value!.id }) },
   { label: "Remind me next time (routine)", icon: "bell", run: () => (reminderSheet.value = { targetType: "routine", targetId: w.value!.routineId!, label: w.value!.name, workoutId: w.value!.id }), hidden: !w.value?.routineId },
   { label: "Workout settings", sep: true, icon: "settings", run: () => (settingsOpen.value = true) },
   { label: "Rename", icon: "edit", run: rename },
@@ -265,6 +268,7 @@ const menu = computed(() => [
 
     <FinishSheet v-if="finishing" @leaving="leaving = $event" @close="finishing = false" @cancel="finishing = false; discard()" @open="(i) => { finishing = false; go(i); }" />
     <ExercisePicker v-if="adding" multi :exclude="w.exercises.map((e) => e.exerciseId)" @close="adding = false" @pick="(ids) => { adding = false; W.addExercises(ids); }" />
+    <RoutineSheet v-if="routineOpen && w.routineId" :routine-id="w.routineId" @close="routineOpen = false" />
     <Sheet v-if="settingsOpen" title="Workout settings" @close="settingsOpen = false"><WorkoutSettings v-model="overrides" /></Sheet>
     <ReorderSheet v-if="listOpen" title="Reorder exercises" hint="Drag to reorder, or use the arrows. Tap an exercise to open it." :items="w.exercises.map((e, i) => ({ id: e.id, title: e.exercise.name, sub: `${per[i]?.setsDone ?? 0} of ${per[i]?.setsPlanned ?? 0} sets`, cur: i === W.state.cur, active: i === W.state.active, muted: e.status === 'skipped' }))" @move="moveTo" @select="(i) => { go(i); listOpen = false; }" @close="listOpen = false" />
   </div>

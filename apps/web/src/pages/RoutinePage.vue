@@ -4,22 +4,18 @@ import { goBack } from "../core/leave";
 import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useQuery } from "@tanstack/vue-query";
-import { restDefaultsOf, progressionOf, progressionDefaultsOf, oneSideOf, progresses, usesWeight, usesReps, routineTime, muscleName, musclesWorked, weekMuscleSets, scheduleSummary, sideRounds } from "@motus/shared";
+import { restDefaultsOf, usesWeight, usesReps, routineTime, muscleName, musclesWorked, weekMuscleSets, scheduleSummary } from "@motus/shared";
 import { useRoutine, useRoutines, useNotes, useReminders, useSchedules, useSettings, usePrograms, loaded } from "../api/queries";
-import { api, mediaUrl } from "../api/client";
-import { progParts as progPartsOf } from "../core/progression";
-import { restSummary } from "../core/plannedRest";
-import { isPhone } from "../core/device";
-import { useFmt, ago, setSummary, localYmd } from "../core/format";
-import { noteSheet, reminderSheet, exerciseSheet, scheduleSheet } from "../core/ui";
+import { api } from "../api/client";
+import { useFmt, ago, localYmd } from "../core/format";
+import { noteSheet, scheduleSheet } from "../core/ui";
 import Icon from "../components/Icon.vue";
-import MuscleFig from "../components/MuscleFig.vue";
 import DotLine from "../components/DotLine.vue";
 import Menu from "../components/Menu.vue";
 import NoteItem from "../components/NoteItem.vue";
 import ReminderItem from "../components/ReminderItem.vue";
 import LineChart from "../components/LineChart.vue";
-import PlanSets from "../components/PlanSets.vue";
+import RoutineExerciseCard from "../components/RoutineExerciseCard.vue";
 import BodyMap from "../components/BodyMap.vue";
 import HeartRate from "../components/HeartRate.vue";
 import RoutineCheckCard from "../components/RoutineCheckCard.vue";
@@ -48,35 +44,8 @@ const mySchedules = computed(() => { const today = localYmd(new Date()); return 
 // the figure's sets (its tips) counted as the Routine check counts them: warm-ups and cardio left out, so the two agree
 const muscles = computed(() => weekMuscleSets([sessionOf(routine.value)]));
 const worked = computed(() => musclesWorked((routine.value?.exercises ?? []).map((e: any) => ({ primary: e.exercise?.primaryMuscles ?? [], secondary: e.exercise?.secondaryMuscles ?? [] }))));
-// under each exercise's name: the editor's header line (superset, then setSummary: "3 sets of 8 · 60 kg"), its parts as
-// separate items so the row's gap spaces the dots
-const subLine = (e: any) => [e.superset ? `Superset ${e.superset}` : "",
-  ...setSummary(e.sets, e.exercise?.tracking ?? "weight_reps", fmt.value, !!st.value.features.unilateral).split(" · ")].filter(Boolean);
-// a rest row only where its summary has something to say (any rest planned, per set type too)
-const restOn = (e: any) => restSummary(e, fmt.value.clock, st.value.workout, hasSideRounds(e)).length > 0;
-// the editor's own summary lines, one per section: rest, timer between reps, progression
-const progLineOf = (e: any) => {
-  const t = e.exercise?.tracking ?? "weight_reps";
-  if (e.fixed || !progresses(t)) return null;
-  const p = progressionOf(e.progression, progressionDefaultsOf(st.value), { incrementKg: e.exercise?.incrementKg, oneSide: oneSideOf(e.sets, e.exercise) });
-  return { mode: p.mode, parts: progPartsOf(p, e.progression, fmt.value.wu_, { assisted: t === "assisted" }) };
-};
-// once per exercise per render, not once per use in the template
-const progLines = computed(() => new Map<string, ReturnType<typeof progLineOf>>((routine.value?.exercises ?? []).map((e: any) => [e.id, progLineOf(e)])));
-const progLine = (e: any) => progLines.value.get(e.id)?.parts ?? null;
-// no Progression row where it is off (checked by the mode, not the wording)
-const progMode = (e: any) => progLines.value.get(e.id)?.mode ?? "off";
 // the notes that show every time (as in the workout and its preview): the routine's at the top, each exercise's under it
 const shown = (type: string, tid: string) => (notes.data.value ?? []).filter((n: any) => n.pinned && n.targetType === type && n.targetId === tid);
-// a figure only where there are muscles to show; without one the card keeps its plain column (Routines list rule)
-const hasMuscles = (e: any) => !!(e.exercise?.primaryMuscles?.length || e.exercise?.secondaryMuscles?.length);
-// a left and right round (either order, see sideRounds in shared): no rest between its two sets
-const hasSideRounds = (e: any) => !!st.value.features.unilateral && sideRounds(e.sets).some(Boolean);
-// notes and reminders for one exercise of this routine (they show under it during the workout)
-const exItems = (e: any) => [
-  { label: "Add a note", hint: "Shown with this exercise in your workouts", icon: "note", run: () => (noteSheet.value = { targets: [{ type: "routine_exercise", id: e.id, label: `${e.exercise.name} in ${routine.value.name}` }, { type: "exercise", id: e.exerciseId, label: `${e.exercise.name}, every time` }] }) },
-  { label: "Remind me next time", hint: "Pops up when you reach this exercise", icon: "bell", run: () => (reminderSheet.value = { targetType: "exercise", targetId: e.exerciseId, label: e.exercise.name, scopeRoutineId: id.value, routineName: routine.value.name }) },
-];
 // the same wording as the schedule popup's summary, without when it started
 const schedLine = (s: any) => { const t = scheduleSummary(s, fmt.value.day, fmt.value.s.firstDay, false); return t.charAt(0).toUpperCase() + t.slice(1); };
 // removing one of its plans works as everywhere else (planActions): a repeating one asks first, a one-off one has Undo
@@ -144,37 +113,8 @@ await loaded(r, summaries, notes, rems, schedules, history, programs);
     <div class="grid" style="grid-template-columns:minmax(0,1fr) 300px;align-items:start">
       <div class="pexlist">
         <div v-if="!routine.exercises.length" class="card"><div class="empty"><b>No exercises yet</b><button class="btn tonal" @click="router.push(`/routines/${id}/edit`)">Add exercises</button></div></div>
-        <!-- each exercise with its planned sets, as in the editor but read-only; the body on the left (Routines list card rule) -->
-        <div v-for="e in routine.exercises" :key="e.id" class="card pex" :class="{ wbody: hasMuscles(e), sup: e.superset }">
-          <!-- the small figure on phone so it doesn't make the header row 112px tall -->
-          <MuscleFig :sm="isPhone" :muscles="e.exercise?.primaryMuscles" :helpers="e.exercise?.secondaryMuscles" />
-          <div class="grow pexb">
-            <div class="li click pexh" @click="exerciseSheet = e.exerciseId">
-              <div class="thumb sm"><img v-if="e.exercise?.images?.[0]" :src="mediaUrl(e.exercise.images[0])" alt="" loading="lazy" /><Icon v-else name="dumbbell" :size="18" /></div>
-              <div class="grow" style="min-width:0"><div class="t">{{ e.exercise?.name }}</div>
-                <DotLine class="tiny" :parts="subLine(e)" />
-                <span v-if="e.fixed" class="exchips"><span class="mchip">Fixed numbers</span></span></div>
-              <span @click.stop><Menu :items="exItems(e)" label="Exercise options" /></span>
-            </div>
-            <PlanSets :ex="e" />
-            <!-- the editor's sections in its order (rests, timer between reps, progression, note), read-only: the same headers,
-                 the values as plain tiles that open nothing -->
-            <div v-if="restOn(e)" class="sect">
-              <div class="sect-h"><span class="si"><Icon name="timer" :size="16" /></span><span class="grow"><b>Rest after each set</b><DotLine class="tiny pgl" :parts="restSummary(e, fmt.clock, st?.workout, hasSideRounds(e))" /></span></div>
-            </div>
-            <div v-if="e.repRestS" class="sect">
-              <div class="sect-h"><span class="si"><Icon name="clock" :size="16" /></span><span class="grow"><b>Timer between reps</b><span class="tiny">Every {{ e.repRestS }}s</span></span></div>
-            </div>
-            <div v-if="progMode(e) !== 'off'" class="sect">
-              <div class="sect-h"><span class="si"><Icon name="arrowUp" :size="16" /></span><span class="grow"><b>Progression</b><DotLine class="tiny pgl" :parts="(progLine(e) ?? []).map((x) => ({ text: x.text, cls: x.dim ? 'dim' : undefined }))" /></span></div>
-            </div>
-            <!-- its note and the notes that show every time; no menu here: notes are edited on the Notes tab -->
-            <div v-if="e.note || shown('routine_exercise', e.id).length" class="sect">
-              <div class="sect-h"><span class="si"><Icon name="note" :size="16" /></span><span class="grow"><b>Note</b><span v-if="e.note" class="tiny ntx">{{ e.note }}</span></span></div>
-              <div v-if="shown('routine_exercise', e.id).length" class="nlist"><NoteItem v-for="n in shown('routine_exercise', e.id)" :key="n.id" :note="n" /></div>
-            </div>
-          </div>
-        </div>
+        <!-- each exercise with its planned sets, as in the editor but read-only -->
+        <RoutineExerciseCard v-for="e in routine.exercises" :key="e.id" :e="e" :routine-id="id" :routine-name="routine.name" :notes="shown('routine_exercise', e.id)" />
       </div>
       <div class="stack">
         <div class="card"><BodyMap :values="muscles" :highlight="worked.primary" :secondary="worked.secondary" :height="190" legend /><div class="chips" style="margin-top:8px;justify-content:center"><span v-for="m in [...worked.primary, ...worked.secondary]" :key="m" class="mchip">{{ muscleName(m) }}</span></div></div>
@@ -226,23 +166,5 @@ await loaded(r, summaries, notes, rems, schedules, history, programs);
 <style scoped>
 @media (max-width: 860px) { .grid[style*="300px"] { grid-template-columns: 1fr !important; } }
 .pexlist { display: flex; flex-direction: column; gap: var(--spg); min-width: 0; }
-.pex.sup { border-inline-start: 3px solid var(--acc); }
-/* the figure sits level with the exercise's name instead of centring in a tall card (only here; the Routines list keeps its own) */
-.pex > .rbody { align-self: flex-start; }
-.pexb { min-width: 0; display: flex; flex-direction: column; gap: var(--lpy); }
-/* a small inset so the tap tint is the same rounded patch on desktop and phone */
-.pexh { border-bottom: 0; padding: var(--tdy); margin: calc(-1 * var(--tdy)); min-height: 0; border-radius: var(--r-sm); }
-.pexh .t { font-weight: 600; }
-/* the column's gap already sits above a section's line, so its margin is the editor's less that gap: --cpy-1 on both sides of the line at every density */
-.pexb > .sect { margin-top: calc(var(--cpy) - 1px - var(--lpy)); }
-.ntx { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
 </style>
 
-<style>
-/* phone: the figure and the exercise's header share the first row; the set grid and notes take the card's full width below,
-   so the columns never get squeezed beside the figure (the small one here) */
-html.phone .pex.wbody { flex-wrap: wrap; row-gap: var(--lpy); }
-html.phone .pex.wbody > .pexb { display: contents; }
-html.phone .pex.wbody > .pexb > .pexh { flex: 1 1 0; min-width: 0; align-self: center; }
-html.phone .pex.wbody > .pexb > :not(.pexh) { flex: 1 1 100%; min-width: 0; }
-</style>
