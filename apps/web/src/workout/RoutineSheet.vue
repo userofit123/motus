@@ -8,9 +8,11 @@ import { useRoutine, useRoutines, useNotes } from "../api/queries";
 import Sheet from "../components/Sheet.vue";
 import DotLine from "../components/DotLine.vue";
 import RoutineExerciseCard from "../components/RoutineExerciseCard.vue";
+import { useWorkout } from "./useWorkout";
 
 const props = defineProps<{ routineId: string; focus?: string | null }>();
 defineEmits<{ close: [] }>();
+const W = useWorkout();
 const r = useRoutine(computed(() => props.routineId));
 const routine = computed<any>(() => r.data.value);
 const summaries = useRoutines();
@@ -35,9 +37,11 @@ watch(routine, async (x) => {
     <div v-if="routine" ref="list" class="rsh">
       <DotLine class="tiny" :parts="[`${routine.exercises.length} ${routine.exercises.length === 1 ? 'exercise' : 'exercises'}`, routineTime(sum?.estimateS ?? 0, sum?.usual)]" />
       <p v-if="routine.description" class="muted rsh-desc">{{ routine.description }}</p>
-      <RoutineExerciseCard v-for="e in routine.exercises" :key="e.id" :data-re="e.id" :e="e" :routine-id="routineId" :routine-name="routine.name" :notes="shown(e.id)" />
+      <RoutineExerciseCard v-for="e in routine.exercises" :key="e.id" :data-re="e.id" :e="e" :routine-id="routineId" :routine-name="routine.name" :notes="shown(e.id)" :workout-id="W.state.w?.id" />
     </div>
-    <div v-else-if="r.isError.value" class="empty"><b>Routine not found</b>It may have been deleted since this workout started.</div>
+    <div v-else-if="r.isError.value && (r.error.value as any)?.status === 404" class="empty"><b>Routine not found</b>It may have been deleted since this workout started.</div>
+    <div v-else-if="r.isError.value" class="empty"><b>Couldn't load the routine</b>{{ (r.error.value as Error | null)?.message }}<br /><button class="btn tonal" @click="r.refetch()">Try again</button></div>
+    <div v-else class="empty">Loading…</div>
   </Sheet>
 </template>
 

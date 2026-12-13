@@ -19,7 +19,7 @@ import NoteItem from "./NoteItem.vue";
 import PlanSets from "./PlanSets.vue";
 
 // notes: the exercise's notes that show every time (pinned)
-const props = defineProps<{ e: any; routineId: string; routineName: string; notes: any[] }>();
+const props = defineProps<{ e: any; routineId: string; routineName: string; notes: any[]; workoutId?: string | null }>();
 const fmt = useFmt();
 const st = useSettings();
 // under its name: the editor's header line (superset, then setSummary: "3 sets of 8 · 60 kg"), its parts as separate
@@ -42,8 +42,8 @@ const prog = computed(() => {
 const hasMuscles = computed(() => !!(props.e.exercise?.primaryMuscles?.length || props.e.exercise?.secondaryMuscles?.length));
 // notes and reminders for this exercise of the routine (they show under it during the workout)
 const items = computed(() => [
-  { label: "Add a note", hint: "Shown with this exercise in your workouts", icon: "note", run: () => (noteSheet.value = { targets: [{ type: "routine_exercise", id: props.e.id, label: `${props.e.exercise.name} in ${props.routineName}` }, { type: "exercise", id: props.e.exerciseId, label: `${props.e.exercise.name}, every time` }] }) },
-  { label: "Remind me next time", hint: "Pops up when you reach this exercise", icon: "bell", run: () => (reminderSheet.value = { targetType: "exercise", targetId: props.e.exerciseId, label: props.e.exercise.name, scopeRoutineId: props.routineId, routineName: props.routineName }) },
+  { label: "Add a note", hint: "Shown with this exercise in your workouts", icon: "note", run: () => (noteSheet.value = { targets: [{ type: "routine_exercise", id: props.e.id, label: `${props.e.exercise.name} in ${props.routineName}` }, { type: "exercise", id: props.e.exerciseId, label: `${props.e.exercise.name}, every time` }], workoutId: props.workoutId ?? null }) },
+  { label: "Remind me next time", hint: "Pops up when you reach this exercise", icon: "bell", run: () => (reminderSheet.value = { targetType: "exercise", targetId: props.e.exerciseId, label: props.e.exercise.name, scopeRoutineId: props.routineId, routineName: props.routineName, workoutId: props.workoutId ?? null }) },
 ]);
 </script>
 

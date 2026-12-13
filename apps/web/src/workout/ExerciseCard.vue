@@ -145,7 +145,7 @@ function retrack(before: Tracking, after: Tracking) {
 // in groups: what it is and reminders, doing it or not, its rests and tools, then Remove on its own
 const menu = computed(() => [
   { label: "About this exercise", icon: "info", run: () => (exerciseSheet.value = props.e.exerciseId) },
-  { label: "Its plan in the routine", hint: "Sets, rests and rep range", icon: "routines", run: () => (planOpen.value = true), hidden: !planned.value },
+  { label: "This exercise in the routine", hint: "Planned sets, rests and rep range", icon: "routines", run: () => (planOpen.value = true), hidden: !planned.value },
   { label: "Remind me next time", icon: "bell", run: () => (reminderSheet.value = { targetType: "exercise", targetId: props.e.exerciseId, label: props.e.exercise.name, scopeRoutineId: props.e.routineExerciseId && !props.e.swapped ? W.state.w?.routineId : null, routineName: W.state.w?.name, workoutId: W.state.w?.id }) },
   { label: "Skip", sep: true, icon: "skip", run: skip, hidden: props.e.status === "skipped" },
   { label: "Bring it back", icon: "refresh", run: () => W.setStatus(props.e, exerciseComplete(props.e.sets) ? "done" : "pending"), hidden: props.e.status !== "skipped" },
