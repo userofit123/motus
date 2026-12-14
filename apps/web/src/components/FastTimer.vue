@@ -6,7 +6,7 @@
 // small: the Home card's version (M-313), a smaller ring with the `side` slot beside it (the phase) and a bottom row
 // of the three stats with the default slot (End fast) on its right.
 import { computed } from "vue";
-import { fastProgress, type Fast } from "@motus/shared";
+import { fastProgress, hms, type Fast } from "@motus/shared";
 import { useFmt } from "../core/format";
 import { fastWhen } from "../core/fasting";
 import Ring from "./Ring.vue";
@@ -14,7 +14,6 @@ import Ring from "./Ring.vue";
 const p = defineProps<{ fast: Fast; now: number; small?: boolean }>();
 const fmt = useFmt();
 const g = computed(() => fastProgress(p.fast, p.now));
-const hms = (sec: number) => `${Math.floor(sec / 3600)}:${String(Math.floor((sec % 3600) / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
 const len = computed(() => `${fmt.value.num(p.fast.targetH, 1)} h`);
 const label = computed(() => (g.value.reached ? `Fasted ${fmt.value.dur(g.value.sofar, true)}, ${fmt.value.dur(g.value.over, true)} past ${len.value}` : `${fmt.value.dur(g.value.left, true)} left of ${len.value}, ends ${fastWhen(fmt.value, g.value.endsAt, p.now)}`));
 </script>

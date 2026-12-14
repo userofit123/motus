@@ -43,6 +43,10 @@ export function clock(totalS: number): string {
   return h ? `${h}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}` : `${m}:${String(r).padStart(2, "0")}`;
 }
 
+/** 0:00:45, 15:55:59: always with the hours, for a fast's timer (the ring and the running-fast bar), where "45:12" would
+ *  read like 45 hours */
+export const hms = (totalS: number) => { const s = Math.max(0, Math.round(totalS)); return `${Math.floor(s / 3600)}:${clock(s % 3600).padStart(5, "0")}`; };
+
 /** 45s, 1m 30s, 1h 5m - one compact form for every length of time in the app (timers, estimates, workouts);
  *  `short` leaves the seconds off once there are minutes ("~45m"). */
 export function duration(totalS: number, short = false): string {

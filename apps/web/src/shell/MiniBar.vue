@@ -10,8 +10,8 @@ import { rest, restLeft, restActive, elapsed } from "../workout/runtime";
 import { recording, recDistM, recElapsedS, recTypeName } from "../workout/recording";
 import { iv, ivPhases, ivNow, ivRunning, PHASE_NAME } from "../workout/intervals";
 import { useFmt } from "../core/format";
-import { clock, fastPlanName, fastSeconds } from "@motus/shared";
-import { useFastBar, useFastClock } from "../core/fasting";
+import { CUSTOM_FAST, clock, hms, fastPlanName, fastProgress } from "@motus/shared";
+import { useFastBar, useFastClock, fastWhen } from "../core/fasting";
 import Icon from "../components/Icon.vue";
 import { useSettings } from "../api/queries";
 import { useLiveHr } from "../native/health";
@@ -24,12 +24,23 @@ const route = useRoute(), router = useRouter();
 const showW = computed(() => !props.strip && !!active.data.value && route.name !== "workout");
 const showR = computed(() => !!recording.value && route.name !== "record");
 const showI = computed(() => ivRunning.value && route.name !== "timer");
-// a fast under way (M-301): the time so far against its length, to the second like the other bars
+// a fast under way (M-301, M-315): its window by the label and the time so far under it; the clock counts down the time
+// left, to the second like the other bars, with when it ends under it ("Left · ends 16:00", with the day when that isn't
+// today, on the person's 12/24 h clock): the countdown and its end read as one. Past the length the clock counts the time
+// over it ("+0:45:12") over "Length reached", as the fast's ring says it. This way round fits at 360px with a 12 h clock:
+// "Left · ends Wed 12:58 pm" needs 132px beside "15h 56m so far" (91 of the 92 left).
 const { running: fast, show: showF } = useFastBar();
 const fastNow = useFastClock(() => showF.value);
-const fastSoFar = computed(() => (fast.value ? fastSeconds(fast.value, fastNow.value) : 0));
-const fastDone = computed(() => !!fast.value && fastSoFar.value >= fast.value.targetH * 3600);
-const fastTo = computed(() => (fast.value ? (fastDone.value ? "Length reached" : `Ends ${fmt.value.time(new Date(Date.parse(fast.value.startedAt) + fast.value.targetH * 3600_000).toISOString())}`) : ""));
+const fastP = computed(() => (fast.value ? fastProgress(fast.value, fastNow.value) : null));
+// a window of your own as its hours ("72 h"), without the "Custom" its name has elsewhere: beside the widest end at 360px
+// "Fasting · Custom 72 h" would be cut
+const fastPlan = computed(() => (!fast.value ? "" : fast.value.plan === CUSTOM_FAST ? `${fmt.value.num(fast.value.targetH, 1)} h` : fastPlanName(fast.value.plan, fast.value.targetH)));
+const fastUnder = computed(() => (fastP.value ? (fastP.value.reached ? "Length reached" : `Left · ends ${fastWhen(fmt.value, fastP.value.endsAt, fastNow.value)}`) : ""));
+const fastClock = computed(() => (fastP.value ? (fastP.value.reached ? `+${hms(fastP.value.over)}` : hms(fastP.value.left)) : ""));
+const fastSoFar = computed(() => (fastP.value ? `${fmt.value.dur(fastP.value.sofar, true)} so far` : ""));
+// a screen reader hears the same, in words
+const fastSay = computed(() => { const p = fastP.value; if (!p) return "";
+  return `Fasting ${fastPlan.value}: ${p.reached ? `length reached, ${fmt.value.dur(p.over, true)} over` : `${fmt.value.dur(p.left, true)} left, ends ${fastWhen(fmt.value, p.endsAt, fastNow.value)}`}, ${fastSoFar.value}. Open it`; });
 const fastGo = () => router.push(`/fasting/${fast.value!.id}`);
 // two or more bars on a phone take less room each
 const two = computed(() => [showW.value, showR.value, showI.value, showF.value].filter(Boolean).length > 1);
@@ -108,13 +119,13 @@ const recWhat = computed(() => (recType.value?.name ?? recTypeName()) + (recDist
       </div>
     </Transition>
     <Transition name="mb">
-      <div v-if="showF" class="minibar" role="button" :aria-label="`Fasting ${fastPlanName(fast!.plan, fast!.targetH)}: ${clock(fastSoFar)} so far, ${fastTo}. Open it`" @click="fastGo">
+      <div v-if="showF && fastP" class="minibar" role="button" :aria-label="fastSay" @click="fastGo">
         <span class="mb-live"><Icon name="clock" :size="18" /></span>
         <div class="grow" style="min-width:0">
-          <div class="k">Fasting</div>
-          <div class="t ellipsis">{{ fastPlanName(fast!.plan, fast!.targetH) }} · {{ fastTo }}</div>
+          <div class="k ellipsis">Fasting · {{ fastPlan }}</div>
+          <div class="t ellipsis">{{ fastSoFar }}</div>
         </div>
-        <div class="mb-clock"><b>{{ clock(fastSoFar) }}</b><span>{{ fastDone ? "Reached" : "So far" }}</span></div>
+        <div class="mb-clock"><b>{{ fastClock }}</b><span>{{ fastUnder }}</span></div>
         <Icon name="right" />
       </div>
     </Transition>

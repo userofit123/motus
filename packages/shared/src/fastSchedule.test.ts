@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FAST_SCHEDULE_DEFAULT, fastWindowRange, cleanFastSchedule, scheduledStarts, fastStatus, fastAutoStep, fastWeek, fastStreak, fastTrends, fastPeriod, type FastSchedule } from "./fastSchedule";
 import { cleanFastWindow, nextFastWindow, fastProgress, type Fast } from "./fasting";
+import { hms } from "./units";
 
 // times on the device's own clock: 12 Dec 2026 is a Saturday
 const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).getTime();
@@ -170,5 +171,31 @@ describe("a fast's progress", () => {
   });
   it("takes a custom length in part hours", () => {
     expect(fastProgress({ ...f, targetH: 13.5 }, at("2026-12-12T22:00:00.000Z"))).toMatchObject({ endsAt: at("2026-12-13T11:30:00.000Z"), left: 13.5 * 3600, pct: 0 });
+  });  // the running-fast bar's countdown (M-315): the time left falls by a second each second, the time so far and the time
+  // left always add up to the length, and at the length it reads 0 and turns into the time over it
+  it("counts down to the second and turns into the time over at the length", () => {
+    const end = at("2026-12-13T14:00:00.000Z");
+    expect(fastProgress(f, end - 61_000)).toMatchObject({ left: 61, over: 0, reached: false });
+    expect(fastProgress(f, end - 60_000)).toMatchObject({ left: 60, over: 0, reached: false });
+    const a = fastProgress(f, at("2026-12-13T03:17:41.000Z"));
+    expect(a.sofar + a.left).toBe(16 * 3600);
+    expect(fastProgress(f, end)).toMatchObject({ left: 0, over: 0, reached: true });
+    expect(fastProgress(f, end + 1000)).toMatchObject({ left: 0, over: 1, reached: true });
+  });
+  it("ends days later for a long fast, past every midnight", () => {
+    const p = fastProgress({ ...f, targetH: 72 }, at("2026-12-13T00:05:00.000Z"));
+    expect(p.endsAt).toBe(at("2026-12-15T22:00:00.000Z"));
+    expect(p.left).toBe(72 * 3600 - 2 * 3600 - 5 * 60);
+    expect(hms(p.left)).toBe("69:55:00");
+    // left running for days past its length
+    expect(hms(fastProgress({ ...f, targetH: 72 }, at("2026-12-17T01:00:00.000Z")).over)).toBe("27:00:00");
+    // under an hour still shows the hours, so 45 minutes never reads like 45 hours
+    expect(hms(fastProgress(f, at("2026-12-13T14:45:12.000Z")).over)).toBe("0:45:12");
+  });
+  it("ends at the same moment whatever the clock's time zone or a change to summer time", () => {
+    // 29 Mar 2026: Europe's clocks go forward at 01:00 UTC; the length is real hours, so the end is 16 h after the start
+    const g = { ...f, startedAt: "2026-03-28T22:00:00.000Z" };
+    expect(fastProgress(g, at("2026-03-29T06:00:00.000Z"))).toMatchObject({ endsAt: at("2026-03-29T14:00:00.000Z"), left: 8 * 3600 });
+    expect(fastProgress({ ...g, startedAt: "2026-03-29T00:00:00.000+02:00" }, at("2026-03-29T00:00:00.000+02:00")).endsAt).toBe(at("2026-03-29T14:00:00.000Z"));
   });
 });
