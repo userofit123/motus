@@ -25,17 +25,17 @@ const showW = computed(() => !props.strip && !!active.data.value && route.name !
 const showR = computed(() => !!recording.value && route.name !== "record");
 const showI = computed(() => ivRunning.value && route.name !== "timer");
 // a fast under way (M-301, M-315): its window by the label and the time so far under it; the clock counts down the time
-// left, to the second like the other bars, with when it ends under it ("Left · ends 16:00", with the day when that isn't
-// today, on the person's 12/24 h clock): the countdown and its end read as one. Past the length the clock counts the time
-// over it ("+0:45:12") over "Length reached", as the fast's ring says it. This way round fits at 360px with a 12 h clock:
-// "Left · ends Wed 12:58 pm" needs 132px beside "15h 56m so far" (91 of the 92 left).
+// left, to the second like the other bars, with when it ends under it ("Ends 16:00", with the day when that isn't today,
+// on the person's 12/24 h clock): a countdown over its end reads as the time left, and a screen reader hears "left" in
+// words. Past the length the clock counts the time over it ("+0:45:12") over "Length reached", as the fast's ring says it.
+// "Ends Wed 12:58 pm" is as short as the end can be said, so beside it "47h 59m so far" still fits at 360px.
 const { running: fast, show: showF } = useFastBar();
 const fastNow = useFastClock(() => showF.value);
 const fastP = computed(() => (fast.value ? fastProgress(fast.value, fastNow.value) : null));
 // a window of your own as its hours ("72 h"), without the "Custom" its name has elsewhere: beside the widest end at 360px
 // "Fasting · Custom 72 h" would be cut
 const fastPlan = computed(() => (!fast.value ? "" : fast.value.plan === CUSTOM_FAST ? `${fmt.value.num(fast.value.targetH, 1)} h` : fastPlanName(fast.value.plan, fast.value.targetH)));
-const fastUnder = computed(() => (fastP.value ? (fastP.value.reached ? "Length reached" : `Left · ends ${fastWhen(fmt.value, fastP.value.endsAt, fastNow.value)}`) : ""));
+const fastUnder = computed(() => (fastP.value ? (fastP.value.reached ? "Length reached" : `Ends ${fastWhen(fmt.value, fastP.value.endsAt, fastNow.value)}`) : ""));
 const fastClock = computed(() => (fastP.value ? (fastP.value.reached ? `+${hms(fastP.value.over)}` : hms(fastP.value.left)) : ""));
 const fastSoFar = computed(() => (fastP.value ? `${fmt.value.dur(fastP.value.sofar, true)} so far` : ""));
 // a screen reader hears the same, in words

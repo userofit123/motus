@@ -171,7 +171,8 @@ describe("a fast's progress", () => {
   });
   it("takes a custom length in part hours", () => {
     expect(fastProgress({ ...f, targetH: 13.5 }, at("2026-12-12T22:00:00.000Z"))).toMatchObject({ endsAt: at("2026-12-13T11:30:00.000Z"), left: 13.5 * 3600, pct: 0 });
-  });  // the running-fast bar's countdown (M-315): the time left falls by a second each second, the time so far and the time
+  });
+  // the running-fast bar's countdown (M-315): the time left falls by a second each second, the time so far and the time
   // left always add up to the length, and at the length it reads 0 and turns into the time over it
   it("counts down to the second and turns into the time over at the length", () => {
     const end = at("2026-12-13T14:00:00.000Z");
