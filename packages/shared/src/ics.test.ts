@@ -19,7 +19,7 @@ describe("calendar .ics", () => {
     const [w, a] = events(t);
     expect(w).toContain("UID:workout-w1@motus");
     expect(w).toContain("DTSTART:20261217T173000Z\r\nDTEND:20261217T183000Z");
-    expect(w).toContain("SUMMARY:Leg day\\, heavy\; \\\\ok");
+    expect(w).toContain("SUMMARY:Leg day\\, heavy\\; \\\\ok");
     expect(w).toContain("DESCRIPTION:1 h · 18 sets");
     expect(a).toContain("UID:activity-a1@motus");
     expect(a).toContain("SUMMARY:WALK");
@@ -35,6 +35,10 @@ describe("calendar .ics", () => {
     expect(timed).toContain("DTSTART:20261231T233000\r\nDTEND:20270101T003000");
     expect(timed).toContain("TRIGGER:-PT15M");
     expect(timed).toContain("UID:plan-s2-2026-12-31@motus");
+  });
+  it("escapes a semicolon, a comma and a backslash in text", () => {
+    const t = calendarIcs({ ...base, workouts: [{ id: "w", name: "a;b", startedAt: "2026-12-17T17:30:00Z", durationS: 60 }] });
+    expect(t).toContain("SUMMARY:a\\;b\r\n");
   });
   it("folds long lines at 75 bytes without cutting a character", () => {
     const f = fold("SUMMARY:" + "é".repeat(80));

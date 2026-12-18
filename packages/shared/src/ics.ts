@@ -13,7 +13,7 @@ export interface IcsInput { workouts: IcsWorkout[]; activities: IcsActivity[]; p
 export const PLAN_MINUTES = 60;
 
 const enc = new TextEncoder();
-const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
 /** A line folded at 75 bytes (not cutting a character), continuation lines starting with a space. */
 export function fold(line: string): string {
   const out: string[] = [];

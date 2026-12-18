@@ -9,7 +9,7 @@ import fstatic from "@fastify/static";
 import { createEngine, uuidv7, withUser, type Db, type Engine } from "@motus/engine";
 import { hashPassword, checkPassword, createSession, deviceLabel, userForToken, tooManyTries, recordFail, validUsername, passwordProblem, newInviteCode, COOKIE, SESSION_DAYS, type SessionUser } from "./auth";
 import { VERSION, API_LEVEL, checkForUpdate } from "./version";
-import { registerCalendarFeed } from "./calendarFeed";
+import { registerCalendarFeed, redactFeedUrl } from "./calendarFeed";
 
 // the largest Motus file a restore takes (photos and videos in it as data); an export is kept within it
 const RESTORE_LIMIT = 256 * 1024 * 1024;
@@ -37,7 +37,7 @@ export async function buildApp(o: Options): Promise<{ app: FastifyInstance; engi
   const engine = await createEngine(o.db, { mode: "server" });
   const db = o.db;
   const restoreLimit = o.restoreLimit ?? RESTORE_LIMIT;
-  const app = Fastify({ logger: o.logger ?? false, bodyLimit: 30 * 1024 * 1024, trustProxy: true });
+  const app = Fastify({ logger: o.logger ? { serializers: { req: (r) => ({ method: r.method, url: redactFeedUrl(r.url ?? ""), host: r.host, remoteAddress: r.ip, remotePort: r.socket?.remotePort }) } } : false, bodyLimit: 30 * 1024 * 1024, trustProxy: true });
   await app.register(cookie);
   app.decorateRequest("user", null);
   for (const t of MEDIA_TYPES) app.addContentTypeParser(t, { parseAs: "buffer", bodyLimit: MEDIA_LIMIT }, (_r, body, done) => done(null, body));

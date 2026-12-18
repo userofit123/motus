@@ -8,6 +8,7 @@ import { pgliteDb } from "@motus/engine/pglite";
 import { uuidv7, type Db } from "@motus/engine";
 import { buildApp } from "../src/app";
 import { hashPassword } from "../src/auth";
+import { redactFeedUrl } from "../src/calendarFeed";
 
 let app: FastifyInstance, db: Db, dir: string;
 const PW = "correct horse";
@@ -44,6 +45,14 @@ describe("calendar link", () => {
     await send(h, "DELETE", "/api/calendar-feed");
     expect((await app.inject({ method: "GET", url: `/api/calendar-feed/${b}.ics` })).statusCode).toBe(404);
     expect((await app.inject({ method: "GET", url: "/api/calendar-feed/nonsense.ics" })).statusCode).toBe(404);
+  });
+  it("keeps the token out of the request log, and slows down guessing", async () => {
+    expect(redactFeedUrl("/api/calendar-feed/SECRETTOKEN123.ics?x=1")).toBe("/api/calendar-feed/[link].ics?x=1");
+    expect(redactFeedUrl("/api/events")).toBe("/api/events");
+    const codes: number[] = [];
+    for (let i = 0; i < 7; i++) codes.push((await app.inject({ method: "GET", url: `/api/calendar-feed/${"x".repeat(30 + i)}.ics`, remoteAddress: "9.9.9.9" })).statusCode);
+    expect(codes.slice(0, 5)).toEqual([404, 404, 404, 404, 404]);
+    expect(codes[6]).toBe(429);
   });
   it("needs a sign-in to make a link or download", async () => {
     expect((await app.inject({ method: "POST", url: "/api/calendar-feed" })).statusCode).toBe(401);

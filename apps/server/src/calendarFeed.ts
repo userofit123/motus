@@ -5,9 +5,17 @@ import crypto from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { calendarIcs } from "@motus/shared";
 import type { Db, Engine } from "@motus/engine";
+import { tooManyTries, recordFail } from "./auth";
 
 // how far the file reaches: a year of what was done and a year of plans (repeating plans are listed day by day)
 const DAYS_BACK = 365, DAYS_AHEAD = 365;
+// a calendar app asks again every few minutes to hours; the same file is kept this long per link so a busy or looping client costs one build a minute
+const CACHE_MS = 60_000, CACHE_MAX = 200;
+const built = new Map<string, { at: number; text: string }>();
+
+/** The request log must never hold a link's token: /api/calendar-feed/<token>.ics is logged as /api/calendar-feed/[link].ics. */
+export const redactFeedUrl = (url: string) => url.replace(/(\/api\/calendar-feed\/)[^/?#]+/, "$1[link].ics");
+
 const day = (d: Date) => d.toISOString().slice(0, 10);
 
 /** The file for one person: what the Calendar page shows, over the window above. tzMin: minutes behind UTC, as the browser counts them. */
@@ -63,10 +71,17 @@ export function registerCalendarFeed(app: FastifyInstance, db: Db, engine: Engin
   });
   // what a calendar app fetches: no sign-in, the token is the key
   app.get("/api/calendar-feed/:file", async (req, reply) => {
+    const who = [`feed:${req.ip}`];
+    if (tooManyTries(who)) return reply.code(429).send({ error: "Too many tries. Wait a few minutes." });
     const m = /^([A-Za-z0-9_-]{20,80})\.ics$/.exec((req.params as any).file);
     const row = m && (await db.admin.query(
       "SELECT f.user_id, f.tz_min FROM calendar_feeds f JOIN users u ON u.id = f.user_id WHERE f.token = $1 AND u.disabled_at IS NULL", [m[1]])).rows[0];
-    if (!row) return reply.code(404).send({ error: "This calendar link doesn't work any more" });
-    return sendIcs(reply, await feedFor(engine, row.user_id, row.tz_min), false);
+    if (!row) { recordFail(who); return reply.code(404).send({ error: "This calendar link doesn't work any more" }); }
+    const hit = built.get(m![1]!);
+    if (hit && Date.now() - hit.at < CACHE_MS) return sendIcs(reply, hit.text, false);
+    const text = await feedFor(engine, row.user_id, row.tz_min);
+    if (built.size >= CACHE_MAX) built.delete(built.keys().next().value!);
+    built.set(m![1]!, { at: Date.now(), text });
+    return sendIcs(reply, text, false);
   });
 }
