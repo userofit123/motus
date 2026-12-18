@@ -56,11 +56,14 @@ hr.sep { border: 0; border-top: 1px solid var(--ol); margin: 14px 0; }
 .ph .sub { color: var(--tx2); font-size: 13px; margin-top: 4px; }
 /* a title with tabs beside it (History's Calendar and List). The tabs are taller than the title's line, so as a normal
    row item they would set the row's height and push the title below where every other page has it: they sit in a
-   zero-height box centred on the title instead, and hang out of it equally above and below. Their own margins (made for
+   zero-height box centred on the title instead, and hang out of it equally above and below. That box must not wrap (cards.css's
+   .acts does, and a wrapping box puts its line at the top edge, so the tabs hung down from the title's middle) and has no
+   margin below (cards.css gives .acts 6px, which shifts the middle); its right margin pulls the ⋮ (a 36px button around a 4px
+   glyph) into the page's corner, the way the glyph sits near the edge elsewhere. Their own margins (made for
    tabs above content) are dropped so the tabs themselves are centred, not their margin box. Nothing else shares the
    header, so nothing can end up behind them */
 .ph.tabbed { align-items: center; }
-.ph.tabbed .acts { height: 0; }
+.ph.tabbed .acts { height: 0; margin: 0 -12px 0 0; flex-wrap: nowrap; }
 .ph.tabbed .seg { margin: 0; }
 /* a page header's buttons and ⋮; a plan row's Start and ⋮ on Home (.pact) is the same pair */
 .ph .acts, .pact { display: flex; gap: 8px; align-items: center; flex: none; }
