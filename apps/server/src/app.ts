@@ -9,6 +9,7 @@ import fstatic from "@fastify/static";
 import { createEngine, uuidv7, withUser, type Db, type Engine } from "@motus/engine";
 import { hashPassword, checkPassword, createSession, deviceLabel, userForToken, tooManyTries, recordFail, validUsername, passwordProblem, newInviteCode, COOKIE, SESSION_DAYS, type SessionUser } from "./auth";
 import { VERSION, API_LEVEL, checkForUpdate } from "./version";
+import { registerCalendarFeed } from "./calendarFeed";
 
 // the largest Motus file a restore takes (photos and videos in it as data); an export is kept within it
 const RESTORE_LIMIT = 256 * 1024 * 1024;
@@ -168,6 +169,7 @@ export async function buildApp(o: Options): Promise<{ app: FastifyInstance; engi
     await db.admin.query("UPDATE sessions SET expires_at = now() + interval '10 years' WHERE token_hash = encode(sha256($1::bytea), 'hex')", [token]);
     return { token };
   });
+  registerCalendarFeed(app, db, engine, need);
   // a GPX or TCX file posted as it is (e.g. FitoTrack's or OpenTracks' automatic export), with an API token
   app.addContentTypeParser(["application/gpx+xml", "application/vnd.garmin.tcx+xml", "text/xml", "application/xml"], { parseAs: "string", bodyLimit: 30 * 1024 * 1024 }, (_r, body, done) => done(null, body));
   app.post("/api/upload/track", async (req, reply) => {

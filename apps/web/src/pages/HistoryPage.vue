@@ -10,7 +10,7 @@ import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { daysIntoWeek, weekdayOrder, isTraining } from "@motus/shared";
 import { useRoute, useRouter } from "vue-router";
 import { useQuery } from "@tanstack/vue-query";
-import { api } from "../api/client";
+import { api, usingHttp } from "../api/client";
 import { useCalendar, useSettings, useWorkouts, useActivities, useHealthAvailable, useTypeName, loaded } from "../api/queries";
 import { useStepGoal } from "../core/goals";
 import Menu from "../components/Menu.vue";
@@ -22,10 +22,12 @@ import DotLine from "../components/DotLine.vue";
 import SearchField from "../components/SearchField.vue";
 import ScheduleEditor from "../components/ScheduleEditor.vue";
 import SessionStats from "../components/SessionStats.vue";
+import CalendarFeedSheet from "../components/CalendarFeedSheet.vue";
 import CalendarDay, { calendarDays } from "../components/CalendarDay.vue";
 import { WORKOUT_COLOR, ACTIVITY_COLOR } from "../components/stats/daySessions";
 
 const route = useRoute(), router = useRouter();
+const feedSheet = ref(false);
 const s = useSettings();
 const fmt = useFmt();
 const view = ref<"calendar" | "list">(route.query.view === "list" ? "list" : "calendar");
@@ -167,6 +169,7 @@ await loaded(cal, listWorkouts, listActs);
       <h1>Calendar</h1>
       <div class="acts">
         <div class="seg"><button :class="{ on: view === 'calendar' }" @click="view = 'calendar'">Calendar</button><button :class="{ on: view === 'list' }" @click="view = 'list'">List</button></div>
+        <Menu v-if="usingHttp()" label="Calendar options" :items="[{ label: 'Subscribe in your calendar app', icon: 'calendar', run: () => (feedSheet = true) }]" />
       </div>
     </div>
 
@@ -230,6 +233,7 @@ await loaded(cal, listWorkouts, listActs);
     </Transition>
 
     <ScheduleEditor v-if="planDay" :schedule="{ rule: 'once', startDate: planDay }" @close="planDay = null" />
+    <CalendarFeedSheet v-if="feedSheet" @close="feedSheet = false" />
   </div>
 </template>
 

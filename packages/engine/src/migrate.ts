@@ -60,6 +60,7 @@ import m057 from "./migrations/057_fasts_one_running";
 import m058 from "./migrations/058_fast_auto";
 import m059 from "./migrations/059_fast_feel";
 import m060 from "./migrations/060_fast_auto_once";
+import m061 from "./migrations/061_calendar_feed";
 
 const MIGRATIONS: [string, string][] = [
   ["001_init", m001],
@@ -122,6 +123,7 @@ const MIGRATIONS: [string, string][] = [
   ["058_fast_auto", m058],
   ["059_fast_feel", m059],
   ["060_fast_auto_once", m060],
+  ["061_calendar_feed", m061],
 ];
 
 /**
