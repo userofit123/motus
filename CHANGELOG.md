@@ -2,6 +2,10 @@
 
 The top entry's version is the one the release workflow publishes. Add a new `## [x.y.z]` section to release.
 
+## [0.1.56] - 2026-12-18
+
+- Fix the Calendar page header on phones: the Calendar | List switch and the ⋮ menu now line up with the title, with the menu in the right corner.
+
 ## [0.1.55] - 2026-12-18
 
 - Add your Motus calendar to Google, Apple or Outlook calendar with a private link, or download it as a .ics file. The option is in Calendar's ⋮ menu and in Settings > Your data > Calendar.
