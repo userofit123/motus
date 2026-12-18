@@ -54,9 +54,8 @@ describe("calendar link", () => {
     expect(codes.slice(0, 5)).toEqual([404, 404, 404, 404, 404]);
     expect(codes[6]).toBe(429);
   });
-  it("needs a sign-in to make a link or download", async () => {
+  it("needs a sign-in to make a link", async () => {
     expect((await app.inject({ method: "POST", url: "/api/calendar-feed" })).statusCode).toBe(401);
-    expect((await app.inject({ method: "GET", url: "/api/calendar.ics" })).statusCode).toBe(401);
   });
   it("lists the person's own workouts, activities and plans, and nobody else's", async () => {
     const h = await user("cal2"), other = await user("cal3");
@@ -64,13 +63,12 @@ describe("calendar link", () => {
     await send(h, "POST", "/api/activities", { type: "walk", startedAt: new Date().toISOString(), durationS: 1200 });
     await send(h, "POST", "/api/schedules", { rule: "once", startDate: tomorrow(), activityType: "run", timeOfDay: "07:30", remindMin: 10 });
     await send(other, "POST", "/api/workouts/log", { name: "Secret", startedAt: new Date(Date.now() - 7200000).toISOString(), durationS: 600, exercises: [] });
-    const ics = (await send(h, "GET", "/api/calendar.ics?tz=0")).body;
+    const tok = (await send(h, "POST", "/api/calendar-feed", { tz: 0 })).json().token;
+    const ics = (await app.inject({ method: "GET", url: `/api/calendar-feed/${tok}.ics` })).body;
     expect(ics).toContain("SUMMARY:Pull day");
     expect(ics).toContain("SUMMARY:Walk");
     expect(ics).toContain("CATEGORIES:Planned");
     expect(ics).toContain("T073000");
     expect(ics).not.toContain("Secret");
-    const t = (await send(h, "POST", "/api/calendar-feed", { tz: 0 })).json().token;
-    expect((await app.inject({ method: "GET", url: `/api/calendar-feed/${t}.ics` })).body).toContain("SUMMARY:Pull day");
   });
 });

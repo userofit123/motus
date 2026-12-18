@@ -61,3 +61,22 @@ export function calendarIcs(i: IcsInput): string {
   L.push("END:VCALENDAR");
   return L.map(fold).join("\r\n") + "\r\n";
 }
+
+/** How far the file reaches: a year of what was done and a year of plans (repeating plans are listed day by day). */
+export const DAYS_BACK = 365, DAYS_AHEAD = 365;
+/** Reads one of the engine's answers: the server asks its engine, the apps ask the one on the device. */
+export type Get = (path: string, query: Record<string, string>) => Promise<any>;
+
+/** The file for one person: what the Calendar page shows, over the window above. tzMin: minutes behind UTC, as the browser counts them. */
+export async function buildCalendarIcs(get: Get, tzMin: number, now = new Date()): Promise<string> {
+  const day = (n: number) => new Date(now.getTime() + n * 86400000).toISOString().slice(0, 10);
+  const [cal, types] = await Promise.all([get("/calendar", { from: day(-DAYS_BACK), to: day(DAYS_AHEAD), tz: String(tzMin) }), get("/activity-types", {})]);
+  const names = new Map<string, string>((Array.isArray(types) ? types : []).map((t: any) => [t.slug, t.name]));
+  return calendarIcs({
+    workouts: cal.workouts.map((w: any) => ({ id: w.id, name: w.name, startedAt: w.startedAt, durationS: w.durationS, sets: w.sets, status: w.status })),
+    activities: cal.activities.map((a: any) => ({ id: a.id, type: a.type, name: a.name, startedAt: a.startedAt, durationS: a.durationS, steps: a.steps })),
+    planned: cal.planned,
+    typeName: (slug) => names.get(slug) ?? slug.charAt(0).toUpperCase() + slug.slice(1).replace(/_/g, " "),
+    now,
+  });
+}

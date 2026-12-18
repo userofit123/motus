@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calendarIcs, fold } from "./ics";
+import { buildCalendarIcs, calendarIcs, fold } from "./ics";
 
 const base = { typeName: (s: string) => s.toUpperCase(), now: new Date("2026-12-18T10:00:00Z"), workouts: [], activities: [], planned: [] };
 const events = (t: string) => t.split("BEGIN:VEVENT\r\n").slice(1).map((e) => e.split("END:VEVENT")[0]!);
@@ -44,5 +44,16 @@ describe("calendar .ics", () => {
     const f = fold("SUMMARY:" + "é".repeat(80));
     for (const l of f.split("\r\n")) expect(new TextEncoder().encode(l).length).toBeLessThanOrEqual(75);
     expect(f.replace(/\r\n /g, "")).toBe("SUMMARY:" + "é".repeat(80));
+  });
+  it("builds the file from the engine's own answers, a year each way", async () => {
+    const asked: Record<string, string>[] = [];
+    const t = await buildCalendarIcs(async (path, q) => {
+      asked.push(q);
+      return path === "/calendar"
+        ? { workouts: [], activities: [{ id: "a", type: "my_type", name: null, startedAt: "2026-12-17T07:00:00Z", durationS: 600 }], planned: [] }
+        : [{ slug: "my_type", name: "Padel" }];
+    }, -60, new Date("2026-12-18T10:00:00Z"));
+    expect(asked[0]).toEqual({ from: "2025-12-18", to: "2027-12-18", tz: "-60" });
+    expect(t).toContain("SUMMARY:Padel");
   });
 });

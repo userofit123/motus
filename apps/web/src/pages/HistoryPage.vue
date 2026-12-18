@@ -10,7 +10,7 @@ import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { daysIntoWeek, weekdayOrder, isTraining } from "@motus/shared";
 import { useRoute, useRouter } from "vue-router";
 import { useQuery } from "@tanstack/vue-query";
-import { api, usingHttp } from "../api/client";
+import { api } from "../api/client";
 import { useCalendar, useSettings, useWorkouts, useActivities, useHealthAvailable, useTypeName, loaded } from "../api/queries";
 import { useStepGoal } from "../core/goals";
 import Menu from "../components/Menu.vue";
@@ -169,7 +169,7 @@ await loaded(cal, listWorkouts, listActs);
       <h1>Calendar</h1>
       <div class="acts">
         <div class="seg"><button :class="{ on: view === 'calendar' }" @click="view = 'calendar'">Calendar</button><button :class="{ on: view === 'list' }" @click="view = 'list'">List</button></div>
-        <Menu v-if="usingHttp()" label="Calendar options" :items="[{ label: 'Subscribe in your calendar app', icon: 'calendar', run: () => (feedSheet = true) }]" />
+        <Menu label="Calendar options" :items="[{ label: 'Subscribe in your calendar app', icon: 'calendar', run: () => (feedSheet = true) }]" />
       </div>
     </div>
 

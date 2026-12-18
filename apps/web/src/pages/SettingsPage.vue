@@ -32,6 +32,7 @@ import AdminSection from "../components/settings/AdminSection.vue";
 import AppVersionsSection from "../components/settings/AppVersionsSection.vue";
 import ChangelogSection from "../components/settings/ChangelogSection.vue";
 import AccountsSection from "../components/settings/AccountsSection.vue";
+import CalendarSection from "../components/settings/CalendarSection.vue";
 import IntegrationsSection from "../components/settings/IntegrationsSection.vue";
 import ActivityLogSection from "../components/settings/ActivityLogSection.vue";
 import HealthImportsSection from "../components/settings/HealthImportsSection.vue";
@@ -56,7 +57,7 @@ const GROUPS = computed<[string, Section[]][]>(() => [
     // fasting is set up in one place while it is on
     ...(s.value.features.fasting ? [["fasting", "Fasting", "clock", "Fasting window, schedule, reminders"] as Section] : []), ["features", "Features", "sparkle", "Switch extras on or off"]]],
   ["App", [["units", "Units & formats", "scale", "kg or lb, dates, work week"], ["appearance", "Appearance", "palette", "Colours, style, layout"], ["notifications", "Notifications", "bell", s.value.features.fasting ? "Planned workouts, fasting" : "Planned workouts"]]],
-  ["Your data", [["backup", "Backup & restore", "download", "A copy of everything"], ["data", "Export & import", "upload", "Motus files, CSV, other apps"], ["log", "Activity log", "history", "Everything you changed"],
+  ["Your data", [["backup", "Backup & restore", "download", "A copy of everything"], ["data", "Export & import", "upload", "Motus files, CSV, other apps"], ["log", "Activity log", "history", "Everything you changed"], ["calendar", "Calendar", "calendar", "Add it to your calendar app"],
     // what comes in from outside (Health Connect) or goes out (API tokens, Ask Claude) is your data too
     ...(s.value.features.apiTokens || s.value.features.mcp || s.value.features.healthConnect || avail.data.value?.imports ? [["integrations", "Integrations", "link", integrationsHint.value] as Section] : [])]],
   ["About", [["versions", "App & versions", "refresh", "Installed version, downloads"], ["changelog", "What's new", "sparkle", "Release notes"],
@@ -293,6 +294,7 @@ await loaded(me);
         <AppVersionsSection v-else-if="sec === 'versions'" />
         <ChangelogSection v-else-if="sec === 'changelog'" />
         <AccountsSection v-else-if="sec === 'accounts'" />
+        <CalendarSection v-else-if="sec === 'calendar'" />
         <IntegrationsSection v-else-if="sec === 'integrations'" />
         <HealthImportsSection v-else-if="sec === 'health'" />
         <FastingSection v-else-if="sec === 'fasting'" />
