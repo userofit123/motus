@@ -71,11 +71,13 @@ export type Get = (path: string, query: Record<string, string>) => Promise<any>;
 export async function buildCalendarIcs(get: Get, tzMin: number, now = new Date()): Promise<string> {
   const day = (n: number) => new Date(now.getTime() + n * 86400000).toISOString().slice(0, 10);
   const [cal, types] = await Promise.all([get("/calendar", { from: day(-DAYS_BACK), to: day(DAYS_AHEAD), tz: String(tzMin) }), get("/activity-types", {})]);
+  const today = new Date(now.getTime() - tzMin * 60000).toISOString().slice(0, 10);
   const names = new Map<string, string>((Array.isArray(types) ? types : []).map((t: any) => [t.slug, t.name]));
   return calendarIcs({
     workouts: cal.workouts.map((w: any) => ({ id: w.id, name: w.name, startedAt: w.startedAt, durationS: w.durationS, sets: w.sets, status: w.status })),
     activities: cal.activities.map((a: any) => ({ id: a.id, type: a.type, name: a.name, startedAt: a.startedAt, durationS: a.durationS, steps: a.steps })),
-    planned: cal.planned,
+    // a plan before today (in the reader's own zone) is "Missed" in the app: it is not sent on as an event
+    planned: cal.planned.filter((p: any) => p.date >= today),
     typeName: (slug) => names.get(slug) ?? slug.charAt(0).toUpperCase() + slug.slice(1).replace(/_/g, " "),
     now,
   });

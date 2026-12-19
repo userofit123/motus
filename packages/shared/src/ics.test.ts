@@ -56,4 +56,18 @@ describe("calendar .ics", () => {
     expect(asked[0]).toEqual({ from: "2025-12-18", to: "2027-12-18", tz: "-60" });
     expect(t).toContain("SUMMARY:Padel");
   });
+  it("leaves out missed plans (before today in the reader's zone) and keeps today's and later ones", async () => {
+    const plan = (id: string, date: string) => ({ scheduleId: id, date, name: "Plan " + id, timeOfDay: null, remindMin: null });
+    const get = async (path: string) => path === "/calendar"
+      ? { workouts: [], activities: [], planned: [plan("old", "2026-12-17"), plan("today", "2026-12-18"), plan("next", "2026-12-19")] }
+      : [];
+    const t = await buildCalendarIcs(get, 0, new Date("2026-12-18T10:00:00Z"));
+    expect(events(t)).toHaveLength(2);
+    expect(t).not.toContain("Plan old");
+    expect(t).toContain("Plan today");
+    expect(t).toContain("Plan next");
+    // 23:30 UTC is already the 19th for someone one hour ahead of UTC (tz -60), so "today" is a day later there
+    const t2 = await buildCalendarIcs(get, -60, new Date("2026-12-18T23:30:00Z"));
+    expect(events(t2)).toHaveLength(1);
+  });
 });

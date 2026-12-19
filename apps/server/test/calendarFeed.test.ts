@@ -18,6 +18,7 @@ async function user(name: string) {
   return { authorization: `Bearer ${r.json().token}` };
 }
 const send = (h: Record<string, string>, method: "GET" | "POST" | "PUT" | "DELETE", url: string, payload?: unknown) => app.inject({ method, url, headers: h, payload: payload as any });
+const lastWeek = () => new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
 const tomorrow = () => new Date(Date.now() + 86400000).toISOString().slice(0, 10);
 
 beforeAll(async () => {
@@ -62,6 +63,9 @@ describe("calendar link", () => {
     await send(h, "POST", "/api/workouts/log", { name: "Pull day", startedAt: new Date(Date.now() - 7200000).toISOString(), durationS: 3600, exercises: [] });
     await send(h, "POST", "/api/activities", { type: "walk", startedAt: new Date().toISOString(), durationS: 1200 });
     await send(h, "POST", "/api/schedules", { rule: "once", startDate: tomorrow(), activityType: "run", timeOfDay: "07:30", remindMin: 10 });
+    // a plan whose day has passed without being done is "Missed" in the app (the API won't make one in the past, so its day is moved back)
+    const missed = await send(h, "POST", "/api/schedules", { rule: "once", startDate: tomorrow(), activityType: "swim", timeOfDay: "08:00" });
+    await db.admin.query("UPDATE schedules SET start_date = $1 WHERE id = $2", [lastWeek(), missed.json().id]);
     await send(other, "POST", "/api/workouts/log", { name: "Secret", startedAt: new Date(Date.now() - 7200000).toISOString(), durationS: 600, exercises: [] });
     const tok = (await send(h, "POST", "/api/calendar-feed", { tz: 0 })).json().token;
     const ics = (await app.inject({ method: "GET", url: `/api/calendar-feed/${tok}.ics` })).body;
@@ -70,5 +74,7 @@ describe("calendar link", () => {
     expect(ics).toContain("CATEGORIES:Planned");
     expect(ics).toContain("T073000");
     expect(ics).not.toContain("Secret");
+    expect(ics).not.toContain("T080000");
+    expect(ics).not.toContain("SUMMARY:Swim");
   });
 });
