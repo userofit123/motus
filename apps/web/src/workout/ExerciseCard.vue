@@ -213,6 +213,7 @@ const nowId = computed(() => (W.state.active === props.index ? nextSet(visibleSe
       <div class="grow">
         <h3 @click="exerciseSheet = e.exerciseId">{{ e.exercise?.name }}</h3>
         <div class="tiny" style="margin-top:3px">{{ e.exercise?.primaryMuscles.map(muscleName).join(", ") }}{{ sided ? " · one side at a time" : "" }}{{ e.superset ? ` · superset ${e.superset}` : "" }}{{ e.status === "skipped" ? ` · skipped${e.skipReason ? " (" + e.skipReason + ")" : ""}` : "" }}</div>
+        <div v-if="targetReps" class="aw-target"><Icon name="target" :size="14" /><span>Target reps: <b>{{ targetReps }}</b></span></div>
       </div>
       <Menu :items="menu" />
     </div>
@@ -221,8 +222,6 @@ const nowId = computed(() => (W.state.active === props.index ? nextSet(visibleSe
     <div v-if="prefs.showReminders && isCur && e.reminders?.length" class="exrem nlist">
       <ReminderItem v-for="r in e.reminders" :key="r.id" :reminder="r" @gone="e.reminders = e.reminders?.filter((x) => x.id !== r.id)" live :workout-id="W.state.w?.id" />
     </div>
-
-    <div v-if="targetReps" class="aw-target"><Icon name="target" :size="16" /><span>Target reps: <b>{{ targetReps }}</b></span></div>
 
     <table class="sets" :class="{ v3: three }">
       <thead><tr><th>Set</th><th v-if="prefs.showPrevious" class="prevh">Last time</th><th v-if="showW">{{ fmt.wu }}<span v-if="perSide" class="thside"> / side</span></th><th v-if="showW && showR" class="sx" /><th v-if="showR">Reps</th><th v-if="showD">Time</th><th v-if="showDist">{{ fmt.du }}</th><th v-if="feat.rpe">RPE</th><th style="width:44px" /></tr></thead>
@@ -271,7 +270,8 @@ const nowId = computed(() => (W.state.active === props.index ? nextSet(visibleSe
 .aw-add { margin-top: var(--hg); flex-wrap: wrap; }
 .exrem { margin-bottom: var(--hg); }
 /* the reps to aim for, right above the sets they are for: a quiet tile in the surface the card's inner blocks use */
-.aw-target { display: flex; align-items: center; gap: 8px; margin-bottom: var(--hg); padding: 6px 12px; width: fit-content; border-radius: var(--pill); background: var(--s2); color: var(--tx2); font-size: 13px; }
+/* the reps to aim for: the header's second line, under the muscles, in the same quiet type with the value in full strength */
+.aw-target { display: flex; align-items: center; gap: 5px; margin-top: 4px; font-size: 12.5px; white-space: nowrap; color: var(--tx2); }
 .aw-target svg { color: var(--acc); flex: none; }
 .aw-target b { color: var(--tx); font-weight: 600; }
 </style>
