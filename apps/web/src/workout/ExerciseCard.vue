@@ -104,6 +104,17 @@ const range = computed(() => {
   const p = progressionOf(re.progression, progressionDefaultsOf(W.settings.value));
   return p.mode === "off" ? null : rangeText(p.repsMin, p.repsMax);
 });
+// the reps to aim for, shown above the sets where they are logged (M-320): "8-12", or "10" for one target. The exercise's
+// rep range when it has one, else what its sets were planned with (lowest to highest), so a routine with fixed or
+// unprogressed reps still says it. None for exercises not counted in reps, and for ones added with no plan
+const targetReps = computed(() => {
+  if (!showR.value) return null;
+  if (range.value) return range.value.replace(" reps", "");
+  const w = props.e.sets.filter((s) => s.kind !== "warmup" && s.kind !== "drop" && s.targetReps);
+  if (!w.length) return null;
+  const lo = Math.min(...w.map((s) => s.targetReps!)), hi = Math.max(...w.map((s) => s.targetRepsMax || s.targetReps!));
+  return lo >= hi ? String(hi) : `${lo}-${hi}`;
+});
 const planOpen = ref(false);
 const picking = ref<null | "replace">(null), alts = ref<any[]>([]), restEdit = ref<null | "between" | "after">(null), plates = ref<number | null>(null);
 const skip = () => W.skipExercise(props.e);
@@ -201,7 +212,7 @@ const nowId = computed(() => (W.state.active === props.index ? nextSet(visibleSe
       <div class="thumb lg click" @click="exerciseSheet = e.exerciseId"><img v-if="e.exercise?.images?.[0]" :src="mediaUrl(e.exercise.images[0])" alt="" /><Icon v-else name="dumbbell" /></div>
       <div class="grow">
         <h3 @click="exerciseSheet = e.exerciseId">{{ e.exercise?.name }}</h3>
-        <div class="tiny" style="margin-top:3px">{{ e.exercise?.primaryMuscles.map(muscleName).join(", ") }}{{ range ? ` · target ${range}` : "" }}{{ sided ? " · one side at a time" : "" }}{{ e.superset ? ` · superset ${e.superset}` : "" }}{{ e.status === "skipped" ? ` · skipped${e.skipReason ? " (" + e.skipReason + ")" : ""}` : "" }}</div>
+        <div class="tiny" style="margin-top:3px">{{ e.exercise?.primaryMuscles.map(muscleName).join(", ") }}{{ sided ? " · one side at a time" : "" }}{{ e.superset ? ` · superset ${e.superset}` : "" }}{{ e.status === "skipped" ? ` · skipped${e.skipReason ? " (" + e.skipReason + ")" : ""}` : "" }}</div>
       </div>
       <Menu :items="menu" />
     </div>
@@ -210,6 +221,8 @@ const nowId = computed(() => (W.state.active === props.index ? nextSet(visibleSe
     <div v-if="prefs.showReminders && isCur && e.reminders?.length" class="exrem nlist">
       <ReminderItem v-for="r in e.reminders" :key="r.id" :reminder="r" @gone="e.reminders = e.reminders?.filter((x) => x.id !== r.id)" live :workout-id="W.state.w?.id" />
     </div>
+
+    <div v-if="targetReps" class="aw-target"><Icon name="target" :size="16" /><span>Target reps: <b>{{ targetReps }}</b></span></div>
 
     <table class="sets" :class="{ v3: three }">
       <thead><tr><th>Set</th><th v-if="prefs.showPrevious" class="prevh">Last time</th><th v-if="showW">{{ fmt.wu }}<span v-if="perSide" class="thside"> / side</span></th><th v-if="showW && showR" class="sx" /><th v-if="showR">Reps</th><th v-if="showD">Time</th><th v-if="showDist">{{ fmt.du }}</th><th v-if="feat.rpe">RPE</th><th style="width:44px" /></tr></thead>
@@ -257,4 +270,8 @@ const nowId = computed(() => (W.state.active === props.index ? nextSet(visibleSe
 /* the pills under the sets: the gap the rows use between blocks */
 .aw-add { margin-top: var(--hg); flex-wrap: wrap; }
 .exrem { margin-bottom: var(--hg); }
+/* the reps to aim for, right above the sets they are for: a quiet tile in the surface the card's inner blocks use */
+.aw-target { display: flex; align-items: center; gap: 8px; margin-bottom: var(--hg); padding: 6px 12px; width: fit-content; border-radius: var(--pill); background: var(--s2); color: var(--tx2); font-size: 13px; }
+.aw-target svg { color: var(--acc); flex: none; }
+.aw-target b { color: var(--tx); font-weight: 600; }
 </style>
