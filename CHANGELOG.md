@@ -2,6 +2,10 @@
 
 The top entry's version is the one the release workflow publishes. Add a new `## [x.y.z]` section to release.
 
+## [0.1.58] - 2026-12-20
+
+- The active exercise shows its target reps right under the muscle name.
+
 ## [0.1.57] - 2026-12-19
 
 - The calendar link no longer sends plans from days that already passed.
