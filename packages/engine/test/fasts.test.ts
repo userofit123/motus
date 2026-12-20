@@ -217,6 +217,23 @@ describe("fasts", () => {
     await call("DELETE", `/fasts/${(own.body as any).id}`);
     await call("PUT", "/settings", { fastSchedule: { on: false, skip: [] } });
   });
+  it("logs a postponed scheduled fast by the day it was scheduled on, with the minutes left to its end (M-321)", async () => {
+    // scheduled for a day (UTC, tz 0), postponed past that midnight to keep its end: 10.75 h of its own
+    // 01:00 UTC five days ago (clear of the other tests' fasts), scheduled for 22:00 the evening before
+    const d = new Date(); d.setUTCHours(1, 0, 0, 0); d.setUTCDate(d.getUTCDate() - 5);
+    const start = d.toISOString(), sched = new Date(d.getTime() - 3 * 3600000).toISOString().slice(0, 10), next = start.slice(0, 10);
+    const tz0 = (b: unknown) => eng.handle({ method: "POST", path: "/fasts", query: { tz: "0" }, body: b, userId: U });
+    const body = { plan: "custom", targetH: 10.75, startedAt: start, endedAt: new Date(d.getTime() + 10.75 * 3600000).toISOString(), auto: true };
+    // its scheduled day skipped: refused, even though it now starts on the next day
+    await call("PUT", "/settings", { fastSchedule: { on: true, skip: [sched], moved: [{ day: sched, at: start, h: 10.75 }] } });
+    expect((await tz0(body)).status).toBe(400);
+    // the day it starts on skipped instead: that is another fast's day, so this one is logged, to the hundredth
+    await call("PUT", "/settings", { fastSchedule: { on: true, skip: [next], moved: [{ day: sched, at: start, h: 10.75 }] } });
+    const r = await tz0(body);
+    expect([r.status, (r.body as any).targetH]).toEqual([200, 10.75]);
+    await call("DELETE", `/fasts/${(r.body as any).id}`);
+    await call("PUT", "/settings", { fastSchedule: { on: false, skip: [], moved: [] } });
+  });
   it("keeps a scheduled fast deleted when a copy that logged it before hearing pushes it later", async () => {
     const start = hoursAgo(30), body = { plan: "16:8", startedAt: start, endedAt: hoursAgo(14), auto: true };
     const f = await call("POST", "/fasts", body);

@@ -11,14 +11,15 @@
 // Round 4: no window picker here (one place to set it: Settings); a "Your setup" card sums up what is set there, and
 // hunger and energy show as a word over a scale with the 4 weeks' lowest and highest (FeelScale).
 // M-313: the running fast's phases under its timer, the deepest phase each past fast reached, and the 4 weeks' phases.
+// M-321: the scheduled fast under way (not started yet) or the next one has Postpone and Cancel fast on its card.
 // A fast is nutrition, not training: it shows here and in fasting goals, never in workouts, activities or their scores.
 import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import { nextFastWindow, fastPhaseNow, fastPlanName, fastSeconds, fastReached, fastStatus, fastWeek, fastStreak, fastTrends, scheduledStarts, fromKg, type Fast } from "@motus/shared";
+import { nextFastWindow, fastPhaseNow, fastPlanName, fastSeconds, fastReached, fastStatus, fastWeek, fastStreak, fastTrends, scheduledStarts, scheduledWindow, fromKg, type Fast, type ScheduledFast } from "@motus/shared";
 import { useFasts, useSettings, useMe, useBody, useGoals, loaded, useChange } from "../api/queries";
 import { api } from "../api/client";
 import { confirm } from "../core/ask";
-import { toast } from "../core/toast";
+import { toast, toastError } from "../core/toast";
 import { useFmt } from "../core/format";
 import Icon from "../components/Icon.vue";
 import Ring from "../components/Ring.vue";
@@ -33,6 +34,7 @@ import FastWindowBar from "../components/FastWindowBar.vue";
 import FastTimesSheet from "../components/FastTimesSheet.vue";
 import FastScheduleSheet from "../components/FastScheduleSheet.vue";
 import FastWindowSheet from "../components/FastWindowSheet.vue";
+import FastPostponeSheet from "../components/FastPostponeSheet.vue";
 import FeelScale from "../components/FeelScale.vue";
 import BarChart from "../components/BarChart.vue";
 import LineChart from "../components/LineChart.vue";
@@ -94,7 +96,9 @@ async function start() {
     if (d.getTime() > Date.now() + 60000) { startErr.value = "The start can't be in the future"; return; }
     startedAt = d.toISOString();
   } else if (status.value?.kind === "fast") startedAt = new Date(status.value.from).toISOString(); // inside a scheduled window: from its start
-  try { await startF.run({ plan: nw.value.plan, targetH: nw.value.targetH, startedAt }); } catch (e) { startErr.value = e instanceof Error ? e.message : String(e); }
+  // inside a scheduled window: in its hours (fewer when it was postponed to keep its end)
+  const w = !earlier.value && status.value?.kind === "fast" ? scheduledWindow(sched.value, status.value.win) : nw.value;
+  try { await startF.run({ plan: w.plan, targetH: w.targetH, startedAt }); } catch (e) { startErr.value = e instanceof Error ? e.message : String(e); }
 }
 // Edit times: the sheet for one fast (running: its start only)
 const timesFor = ref<Fast | null>(null);
@@ -119,8 +123,16 @@ const nextSched = computed(() => {
   const H = sched.value.targetH * 3600000, cur = status.value?.kind === "fast" ? status.value.from : null;
   return scheduledStarts(sched.value, cur ?? now.value + 1, now.value + 8 * 86400000).find((x) => !running.value || x.at > Date.parse(running.value.startedAt) + H) ?? null;
 });
-const pageMenu = computed(() => [...(nextSched.value ? [{ label: nextSched.value.skipped ? `Don't skip the fast at ${when(new Date(nextSched.value.at).toISOString())}` : `Skip the fast at ${when(new Date(nextSched.value.at).toISOString())}`, icon: "skip",
-    run: () => setSkip(sched.value, nextSched.value!.day, !nextSched.value!.skipped).then(() => toast(nextSched.value?.skipped ? "Fast skipped" : "Skip undone")) }] : [])]);
+const pageMenu = computed(() => [...(nextSched.value ? [{ label: nextSched.value.skipped ? `Bring back the fast at ${when(new Date(nextSched.value.at).toISOString())}` : `Cancel the fast at ${when(new Date(nextSched.value.at).toISOString())}`, icon: "skip",
+    run: () => setSkip(sched.value, nextSched.value!.day, !nextSched.value!.skipped).then(() => toast(nextSched.value?.skipped ? "Fast cancelled" : "Fast brought back")) }] : [])]);
+// the status card's own scheduled fast (the one under way but not started, or the next one): postpone it, or cancel it
+// with Undo in the toast (a cancelled fast is a skipped day: nothing is logged or due for it)
+const card = computed(() => (!running.value && status.value?.win) || null);
+const postponing = ref<ScheduledFast | null>(null);
+function cancelCard() {
+  const w = card.value; if (!w) return;
+  setSkip(sched.value, w.day, true).then(() => toast(`Fast at ${when(new Date(w.at).toISOString())} cancelled`, { action: { label: "Undo", run: () => setSkip(sched.value, w.day, false).catch(toastError) } })).catch(toastError);
+}
 // the running fast's own page: its heart rate so far, live
 const runMenu = computed(() => (running.value ? [{ label: "Heart rate and details", icon: "heart", run: () => router.push(`/fasting/${running.value!.id}`) },
   ...menuFor(running.value)] : []));
@@ -197,7 +209,8 @@ await loaded(fasts);
     <div v-if="!running && status" class="card fa-st">
       <Ring :pct="stPct" :size="56" :stroke="6" />
       <div class="grow fa-l"><div class="lbl">{{ status.kind === "fast" ? "Fasting" : "Eating window" }}</div><div class="fa-big num">{{ stLeft }}<small>{{ status.kind === "fast" ? "left to fast" : "left to eat" }}</small></div>
-        <DotLine class="tiny" :parts="status.kind === 'fast' ? [`Ends ${when(new Date(status.until).toISOString())}`, `Scheduled from ${when(new Date(status.from).toISOString())}`] : status.scheduled ? nextFastParts(fmt, status.until, sched.targetH) : [`Closes ${when(new Date(status.until).toISOString())}`, `A ${fmt.num(last?.targetH ?? 16, 1)} h fast leaves ${fmt.num(24 - (last?.targetH ?? 16), 1)} h to eat`]" /></div>
+        <DotLine class="tiny" :parts="status.kind === 'fast' ? [`Ends ${when(new Date(status.until).toISOString())}`, `${status.win.movedFrom == null ? 'Scheduled' : 'Postponed'} from ${when(new Date(status.from).toISOString())}`] : status.win ? nextFastParts(fmt, status.until, status.win.h, now, status.win.movedFrom) : [`Closes ${when(new Date(status.until).toISOString())}`, `A ${fmt.num(last?.targetH ?? 16, 1)} h fast leaves ${fmt.num(24 - (last?.targetH ?? 16), 1)} h to eat`]" /></div>
+      <div v-if="card" class="fa-acts fa-sta"><button class="btn o" @click="postponing = card">Postpone fast</button><button class="btn o" @click="cancelCard">Cancel fast</button></div>
     </div>
 
     <div v-if="!running" class="card">
@@ -266,6 +279,7 @@ await loaded(fasts);
     <div v-else-if="!running && !isNew" class="card empty spt"><Icon name="clock" :size="34" /><b>No fasts yet</b>Start your first fast above. Each one you finish shows here with how long it lasted.</div>
     <FastScheduleSheet v-if="scheduling" @close="scheduling = false" />
     <FastWindowSheet v-if="winFor" :fast="winFor" @close="winFor = null" />
+    <FastPostponeSheet v-if="postponing" :win="postponing" @close="postponing = null" />
     <FastTimesSheet v-if="timesFor" :start="timesFor.startedAt" :end="timesFor.endedAt" :save="saveTimes" @close="timesFor = null" />
   </div>
 </template>
@@ -284,7 +298,11 @@ await loaded(fasts);
 .fa-at { margin-top: var(--hg); }
 .fa-l { min-width: 0; }
 .fa-nw { white-space: nowrap; }
-.fa-st { display: flex; align-items: center; gap: var(--hg); margin-bottom: var(--spg); }
+.fa-st { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hg); margin-bottom: var(--spg); }
+/* Postpone and Cancel under the ring and the times, across the card, as Your setup's footer sits under its bar */
+.fa-st .fa-sta { flex-basis: 100%; margin-top: 0; padding-top: var(--hg); border-top: 1px solid var(--ol); }
+/* on the phone the two share the card's width, as the full-width controls under them do */
+@media (max-width: 860px) { .fa-st .fa-sta > .btn { flex: 1; } }
 .fa-big { font-size: var(--fs-val); font-weight: 650; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
 .fa-big small { font-size: var(--fs-sm); font-weight: 500; color: var(--tx2); margin-left: var(--tdy); letter-spacing: 0; }
 .fa-sk { margin-top: var(--hg); text-align: center; }

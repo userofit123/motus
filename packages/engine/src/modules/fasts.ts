@@ -1,7 +1,7 @@
 // Fasting (optional feature "fasting", M-301): start a fast against a window (16:8, OMAD, hours of your own), end it,
 // fix its times afterwards, or delete it. One fast runs at a time. A fast is nutrition, not training: nothing here
 // touches workouts, activities or the training and activity scores.
-import { FAST_PLANS, CUSTOM_FAST, FAST_MIN_H, FAST_MAX_H, FAST_AUTO_LOGGED, FAST_PHASES } from "@motus/shared";
+import { FAST_PLANS, CUSTOM_FAST, FAST_MIN_H, FAST_MAX_H, FAST_AUTO_LOGGED, FAST_PHASES, movedDay } from "@motus/shared";
 import type { Router } from "../router";
 import type { Sql } from "../db";
 import { camel, id, oneOf, numOrNull, intOrNull, isoTime, tzOf } from "../util";
@@ -14,13 +14,14 @@ const PLAN_IDS = [...FAST_PLANS.map((p) => p.id), CUSTOM_FAST];
 // a start or end a little ahead of this clock is a device whose clock runs fast, not a fast set in the future
 const SKEW_MS = 5 * 60_000;
 
-/** A preset's own hours; a custom fast's from what was sent. */
+/** A preset's own hours; a custom fast's from what was sent, to the hundredth (36 s): a scheduled fast postponed to keep
+ *  its end lasts the minutes left to it (M-321), which tenths would move by up to 3 minutes. */
 function planHours(plan: string, h: unknown): number {
   const p = FAST_PLANS.find((x) => x.id === plan);
   if (p) return p.hours;
   const n = numOrNull(h, FAST_MIN_H, FAST_MAX_H);
   if (n == null) throw bad(`Pick a length from ${FAST_MIN_H} to ${FAST_MAX_H} hours`);
-  return Math.round(n * 10) / 10;
+  return Math.round(n * 100) / 100;
 }
 const notAhead = (t: string, what: string) => { if (new Date(t).getTime() > Date.now() + SKEW_MS) throw bad(`The ${what} can't be in the future`); return t; };
 const one = async (q: Sql, fid: string) => {
@@ -110,12 +111,14 @@ export function fastRoutes(r: Router) {
     const auto = b.auto === true, started = notAhead(isoTime(b.startedAt, new Date().toISOString()), "start");
     // a fast the schedule logs by itself (auto) has the same id on every device and copy: made from the person and its
     // scheduled start, so the copies meet as one row when they sync. A day skipped (on any device) logs nothing: the
-    // skip may have come in after this device worked out its step. Its day is the start's on the device's clock (tz).
+    // skip may have come in after this device worked out its step. Its day is the start's on the device's clock (tz), or
+    // for a fast postponed to that start (M-321) the day it was scheduled on.
     const fid = auto ? String((await ctx.q.query("SELECT md5($1 || ':fast-auto:' || $2)::uuid::text AS id", [ctx.userId, new Date(started).toISOString()])).rows[0].id) : uuidv7();
     if (auto) {
       if ((await ctx.q.query("SELECT 1 FROM fasts WHERE id = $1", [fid])).rows.length) throw bad(FAST_AUTO_LOGGED);
-      const day = new Date(Date.parse(started) - tzOf(qs) * 60000).toISOString().slice(0, 10);
-      if ((await getSettings(ctx.q, ctx.userId)).fastSchedule.skip.includes(day)) throw bad("You skipped this scheduled fast");
+      const sc = (await getSettings(ctx.q, ctx.userId)).fastSchedule;
+      const day = movedDay(sc, Date.parse(started)) ?? new Date(Date.parse(started) - tzOf(qs) * 60000).toISOString().slice(0, 10);
+      if (sc.skip.includes(day)) throw bad("You skipped this scheduled fast");
     }
     if ((await ctx.q.query("SELECT 1 FROM fasts WHERE ended_at IS NULL LIMIT 1")).rows.length) throw bad(RUNNING);
     const plan = oneOf(b.plan, PLAN_IDS, CUSTOM_FAST);

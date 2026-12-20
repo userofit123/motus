@@ -2,7 +2,7 @@
 // days, off by default: without it fasting works as before), the fasts it logs by itself, where you are now (fasting or
 // eating, and for how long), the last days at a glance with the run of days in a row, and the last 4 weeks' trends.
 // Pure: every time is in ms and read on the device's own clock (a schedule's "20:00" is 20:00 wherever the phone is).
-import { FAST_PLANS, CUSTOM_FAST, DEFAULT_FAST_PLAN, fastReached, fastSeconds, type Fast } from "./fasting";
+import { FAST_PLANS, CUSTOM_FAST, DEFAULT_FAST_PLAN, FAST_MIN_H, fastReached, fastSeconds, type Fast } from "./fasting";
 import { fastDaySpans } from "./fastDay";
 import { fastPhaseStats } from "./fastPhases";
 import { ymd } from "./training";
@@ -11,14 +11,19 @@ const HOUR = 3600000, DAY = 24 * HOUR;
 
 /** Fasting → Schedule. days: the days a fast starts (Sunday = 0). auto: fasts log themselves from the start and end at
  *  the scheduled end. since: when auto was switched on; no window before it is logged. skip: the days (local
- *  "YYYY-MM-DD" of the scheduled start) the person skipped, so nothing is logged or counted as due for them. */
-export interface FastSchedule { on: boolean; plan: string; targetH: number; start: string; days: number[]; auto: boolean; since: string | null; skip: string[] }
+ *  "YYYY-MM-DD" of the scheduled start) the person skipped, so nothing is logged or counted as due for them. moved: the
+ *  scheduled fasts the person postponed (M-321), one per day at most. */
+export interface FastSchedule { on: boolean; plan: string; targetH: number; start: string; days: number[]; auto: boolean; since: string | null; skip: string[]; moved: FastMove[] }
+/** One scheduled fast postponed (Postpone on the Fasting page, M-321). day: its scheduled day, as `skip` holds it; at: its
+ *  new start (ISO); h: its hours, the schedule's when it keeps its length (the end moves along), fewer when it keeps its
+ *  end. postponeFast keeps it inside its own window, so it starts less than a day after its scheduled time. */
+export interface FastMove { day: string; at: string; h: number }
 /** A daily window leaves time to eat: up to 23 h (OMAD). */
 export const SCHEDULE_MAX_H = 23;
 export const SCHEDULE_PLAN_OPTS = FAST_PLANS.filter((p) => p.hours <= SCHEDULE_MAX_H);
-export const FAST_SCHEDULE_DEFAULT: FastSchedule = { on: false, plan: DEFAULT_FAST_PLAN, targetH: 16, start: "20:00", days: [0, 1, 2, 3, 4, 5, 6], auto: false, since: null, skip: [] };
+export const FAST_SCHEDULE_DEFAULT: FastSchedule = { on: false, plan: DEFAULT_FAST_PLAN, targetH: 16, start: "20:00", days: [0, 1, 2, 3, 4, 5, 6], auto: false, since: null, skip: [], moved: [] };
 
-/** A schedule as saved (synced from any device), made safe. Skipped days older than two weeks are dropped. */
+/** A schedule as saved (synced from any device), made safe. Skipped and postponed days older than two weeks are dropped. */
 export function cleanFastSchedule(v: unknown, now = Date.now()): FastSchedule {
   const o = (v && typeof v === "object" ? v : {}) as Partial<FastSchedule>, D = FAST_SCHEDULE_DEFAULT;
   const preset = SCHEDULE_PLAN_OPTS.find((p) => p.id === o.plan);
@@ -32,6 +37,10 @@ export function cleanFastSchedule(v: unknown, now = Date.now()): FastSchedule {
     start: typeof o.start === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(o.start) ? o.start : D.start,
     days, since: typeof o.since === "string" && !Number.isNaN(Date.parse(o.since)) ? o.since : null,
     skip: Array.isArray(o.skip) ? o.skip.filter((d): d is string => typeof d === "string" && /^\d{4}-\d\d-\d\d$/.test(d) && d >= oldest) : [],
+    // the last one for a day wins: a fast postponed twice is where it was moved last
+    moved: [...new Map((Array.isArray(o.moved) ? o.moved : []).filter((m): m is FastMove => !!m && typeof m.day === "string" && /^\d{4}-\d\d-\d\d$/.test(m.day) && m.day >= oldest
+      && typeof m.at === "string" && !Number.isNaN(Date.parse(m.at)) && typeof m.h === "number" && m.h >= FAST_MIN_H && m.h <= SCHEDULE_MAX_H)
+      .map((m) => [m.day, { day: m.day, at: new Date(m.at).toISOString(), h: Math.round(m.h * 100) / 100 }] as const)).values()],
   };
 }
 
@@ -46,24 +55,54 @@ export function fastWindowRange(s: Pick<FastSchedule, "start" | "targetH">, time
 
 const midnight = (ms: number) => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d; };
 
-/** The scheduled starts from `from` to `to` (ms), oldest first; `day` is the start's own day, as `skip` holds it. */
-export function scheduledStarts(s: FastSchedule, from: number, to: number): { at: number; day: string; skipped: boolean }[] {
-  const out: { at: number; day: string; skipped: boolean }[] = [];
+/** One scheduled fast: when it starts (ms) and how many hours it lasts, its day as `skip` and `moved` name it, and for a
+ *  postponed one the time it was scheduled for (movedFrom, else null). */
+export interface ScheduledFast { at: number; h: number; day: string; skipped: boolean; movedFrom: number | null }
+/** The scheduled fasts that start from `from` to `to` (ms), oldest first, a postponed one at its new start. */
+export function scheduledStarts(s: FastSchedule, from: number, to: number): ScheduledFast[] {
+  const out: ScheduledFast[] = [];
   const [hh = 0, mm = 0] = s.start.split(":").map(Number);
-  for (const d = midnight(from); d.getTime() <= to; d.setDate(d.getDate() + 1)) {
+  // a postponed fast starts up to a day after its scheduled time, so the day before `from` is looked at too
+  for (const d = midnight(from - DAY); d.getTime() <= to; d.setDate(d.getDate() + 1)) {
     if (!s.days.includes(d.getDay())) continue;
     const at = new Date(d); at.setHours(hh, mm, 0, 0);
-    const t = at.getTime(), day = ymd(d);
-    if (t >= from && t <= to) out.push({ at: t, day, skipped: s.skip.includes(day) });
+    const day = ymd(d), mv = s.moved.find((m) => m.day === day), t = mv ? Date.parse(mv.at) : at.getTime();
+    if (t >= from && t <= to) out.push({ at: t, h: mv ? mv.h : s.targetH, day, skipped: s.skip.includes(day), movedFrom: mv ? at.getTime() : null });
   }
-  return out;
+  return out.sort((a, b) => a.at - b.at);
+}
+
+/** The day of the scheduled fast postponed to start at `startedAt` (ms), if one was: a fast logged at its new start
+ *  belongs to that day, even when the new start falls on the next one. */
+export const movedDay = (s: Pick<FastSchedule, "moved">, startedAt: number) => s.moved.find((m) => Date.parse(m.at) === startedAt)?.day;
+
+/** Postpone (M-321): the scheduled fast `w` moved to start at `at` (ms), keeping its length (the end moves along by as
+ *  much) or its end (the fast gets shorter). The new start is after now, not before the time the fast was scheduled for,
+ *  and before that window's end; kept to its end, the fast still lasts at least 1 h; and it ends before the next
+ *  scheduled fast starts. ok: the move to save (null: back at its scheduled time) and where the fast then ends; else
+ *  why not, with the time the reason names. */
+export type PostponeKeep = "length" | "end";
+export type Postponed = { ok: true; move: FastMove | null; h: number; end: number } | { ok: false; why: "past" | "early" | "late" | "short" | "overlap"; at: number };
+export function postponeFast(s: FastSchedule, w: ScheduledFast, at: number, keep: PostponeKeep, now: number): Postponed {
+  const orig = w.movedFrom ?? w.at, origEnd = orig + s.targetH * HOUR;
+  if (at <= now) return { ok: false, why: "past", at: now };
+  if (at < orig) return { ok: false, why: "early", at: orig };
+  if (at >= origEnd) return { ok: false, why: "late", at: origEnd };
+  const h = keep === "length" ? s.targetH : Math.round(((origEnd - at) / HOUR) * 100) / 100;
+  if (h < FAST_MIN_H) return { ok: false, why: "short", at: origEnd - FAST_MIN_H * HOUR };
+  // kept to its end, it ends there to the minute (h is rounded to the hundredth)
+  const end = keep === "end" ? origEnd : at + h * HOUR;
+  const next = scheduledStarts(s, orig + 1, end + DAY).find((x) => !x.skipped && x.day !== w.day);
+  if (next && next.at < end) return { ok: false, why: "overlap", at: next.at };
+  return { ok: true, move: at === orig ? null : { day: w.day, at: new Date(at).toISOString(), h }, h, end };
 }
 
 /** Where you are now, for the Fasting page and the Home card while no fast runs: inside a scheduled window ("fast",
  *  until its end), or eating (from the last fast's end until the next scheduled start; without a schedule until the
  *  hours the last fast's window leaves to eat run out, 16:8: 8 h). null: no schedule and no eating window open, or a
  *  fast running (the running fast says it all). */
-export type FastStatus = { kind: "fast"; from: number; until: number } | { kind: "eat"; from: number; until: number; scheduled: boolean };
+/** win: the scheduled fast it is about, the one under way ("fast") or the next one ("eat" on a schedule); null without one. */
+export type FastStatus = { kind: "fast"; from: number; until: number; win: ScheduledFast } | { kind: "eat"; from: number; until: number; scheduled: boolean; win: ScheduledFast | null };
 export function fastStatus(s: FastSchedule, fasts: Pick<Fast, "startedAt" | "endedAt" | "targetH">[], now: number): FastStatus | null {
   if (fasts.some((f) => !f.endedAt)) return null;
   const last = fasts.filter((f) => f.endedAt).reduce<(typeof fasts)[number] | null>((b, f) => (!b || f.endedAt! > b.endedAt! ? f : b), null);
@@ -72,17 +111,17 @@ export function fastStatus(s: FastSchedule, fasts: Pick<Fast, "startedAt" | "end
     const H = s.targetH * HOUR;
     const cur = scheduledStarts(s, now - H, now).filter((x) => !x.skipped).pop();
     // in the window, unless a fast in it already ended (ended early: eating until the next start)
-    if (cur && now < cur.at + H && !(lastEnd != null && lastEnd > cur.at)) return { kind: "fast", from: cur.at, until: cur.at + H };
+    if (cur && now < cur.at + cur.h * HOUR && !(lastEnd != null && lastEnd > cur.at)) return { kind: "fast", from: cur.at, until: cur.at + cur.h * HOUR, win: cur };
     const next = scheduledStarts(s, now + 1, now + 8 * DAY).find((x) => !x.skipped);
     if (!next) return null;
     // eating since the last fast ended, or since the last scheduled window closed when no fast was kept in it
     const prev = scheduledStarts(s, now - 8 * DAY, now).filter((x) => !x.skipped).pop();
-    const from = lastEnd != null && (!prev || lastEnd >= prev.at) ? lastEnd : prev ? Math.min(prev.at + H, now) : now;
-    return { kind: "eat", from, until: next.at, scheduled: true };
+    const from = lastEnd != null && (!prev || lastEnd >= prev.at) ? lastEnd : prev ? Math.min(prev.at + prev.h * HOUR, now) : now;
+    return { kind: "eat", from, until: next.at, scheduled: true, win: next };
   }
   if (!last || last.targetH >= 24) return null;
   const until = lastEnd! + (24 - last.targetH) * HOUR;
-  return now < until ? { kind: "eat", from: lastEnd!, until, scheduled: false } : null;
+  return now < until ? { kind: "eat", from: lastEnd!, until, scheduled: false, win: null } : null;
 }
 
 /** What the schedule's auto-start and auto-end do now, if anything: end the fast it logged once its length is reached
@@ -101,16 +140,21 @@ export function fastAutoStep(s: FastSchedule, fasts: Pick<Fast, "id" | "startedA
   }
   const w = scheduledStarts(s, Math.max(Date.parse(s.since), now - 2 * DAY), now).filter((x) => !x.skipped).pop();
   if (!w) return null;
-  const end = w.at + s.targetH * HOUR;
+  const end = w.at + w.h * HOUR;
   if (fasts.some((f) => (Date.parse(f.startedAt) < Math.min(end, now) && (f.endedAt ? Date.parse(f.endedAt) : Infinity) > w.at)
-    || (f.auto && ymd(new Date(f.startedAt)) === w.day))) return null;
-  return { start: { plan: s.plan, targetH: s.targetH, startedAt: new Date(w.at).toISOString(), endedAt: now >= end ? new Date(end).toISOString() : null } };
+    || (f.auto && (movedDay(s, Date.parse(f.startedAt)) ?? ymd(new Date(f.startedAt))) === w.day))) return null;
+  // a fast postponed to keep its end is shorter than the schedule's window: hours of its own
+  return { start: { ...scheduledWindow(s, w), startedAt: new Date(w.at).toISOString(), endedAt: now >= end ? new Date(end).toISOString() : null } };
 }
+
+/** The window a fast started in the scheduled fast `w` is timed against: the schedule's, or hours of its own when it was
+ *  postponed to keep its end (shorter). */
+export const scheduledWindow = (s: Pick<FastSchedule, "plan" | "targetH">, w: Pick<ScheduledFast, "h">) => (w.h === s.targetH ? { plan: s.plan, targetH: s.targetH } : { plan: CUSTOM_FAST, targetH: w.h });
 
 /** The day a finished fast counts on, the same for the last 7 days and the days in a row: with a schedule on, the day
  *  it started (as the schedule and `skip` name a window: the fast from Monday 20:00 to Tuesday 12:00 is Monday's);
  *  without one, the day it ended (the day the fast was done). */
-const fastDay = (f: Fast, sched: FastSchedule | null) => ymd(new Date(sched ? f.startedAt : f.endedAt!));
+const fastDay = (f: Fast, sched: FastSchedule | null) => (sched && movedDay(sched, Date.parse(f.startedAt))) || ymd(new Date(sched ? f.startedAt : f.endedAt!));
 const onSchedule = (s?: FastSchedule) => (s?.on && s.days.length ? s : null);
 
 /** The last `n` days, oldest first, each by the fasts that count on it (fastDay): reached (one reached its length),
@@ -135,10 +179,15 @@ export function fastWeek(fasts: Fast[], now: number, s?: FastSchedule, n = 7): {
 function runDays(fasts: Fast[], now: number, s?: FastSchedule) {
   const sched = onSchedule(s);
   const reached = new Set(fasts.filter((f) => f.endedAt && fastReached(f)).map((f) => fastDay(f, sched)));
-  const running = new Set(fasts.filter((f) => !f.endedAt).map((f) => ymd(new Date(f.startedAt))));
+  const running = new Set(fasts.filter((f) => !f.endedAt).map((f) => (sched && movedDay(sched, Date.parse(f.startedAt))) || ymd(new Date(f.startedAt))));
   const [hh = 0, mm = 0] = (sched?.start ?? "0:0").split(":").map(Number);
   const due = (d: Date) => !sched || (sched.days.includes(d.getDay()) && !sched.skip.includes(ymd(d)));
-  const open = (d: Date) => { if (!sched) return false; const at = new Date(d); at.setHours(hh, mm, 0, 0); return at.getTime() + sched.targetH * HOUR > now || running.has(ymd(d)); };
+  const open = (d: Date) => {
+    if (!sched) return false;
+    const at = new Date(d); at.setHours(hh, mm, 0, 0);
+    const mv = sched.moved.find((m) => m.day === ymd(d)), end = mv ? Date.parse(mv.at) + mv.h * HOUR : at.getTime() + sched.targetH * HOUR;
+    return end > now || running.has(ymd(d));
+  };
   return { reached, due, open };
 }
 export function fastStreak(fasts: Fast[], now: number, s?: FastSchedule): number {

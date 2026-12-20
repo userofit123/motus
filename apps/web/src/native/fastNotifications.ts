@@ -2,7 +2,8 @@
 // the Android app they are scheduled on the phone, so they come with Motus closed. "Your 16 h fast is done" when the
 // running fast reaches its length (and, with auto-start on, when each scheduled fast does), and "Eating window closes in
 // 30 min" before each eating window ends: the next scheduled starts, or without a schedule the end of the hours the last
-// window leaves to eat. Scheduled again whenever the fasts, the schedule or the switch change.
+// window leaves to eat. Scheduled again whenever the fasts, the schedule or the switch change, so a postponed or
+// cancelled scheduled fast (M-321) moves or drops its reminders too.
 import { computed, watch } from "vue";
 import { fastStatus, scheduledStarts, type Fast, type FastSchedule } from "@motus/shared";
 import { useFasts, useSettings } from "../api/queries";
@@ -30,7 +31,7 @@ function scheduleFasting(enabled: boolean, fasts: Fast[] | undefined, s: FastSch
       if (s.on) {
         for (const x of scheduledStarts(s, now, now + 7 * 86400000).filter((x) => !x.skipped && x.at > runEnd)) {
           list.push({ title: "Eating window closes in 30 min", body: "Your next fast starts then.", at: x.at - WARN });
-          if (s.auto) list.push({ title: `Your ${hours(s.targetH)} fast is done`, body: "Motus logs its end when you next open it.", at: x.at + s.targetH * HOUR });
+          if (s.auto) list.push({ title: `Your ${hours(x.h)} fast is done`, body: "Motus logs its end when you next open it.", at: x.at + x.h * HOUR });
         }
       } else {
         const st = fastStatus(s, fasts, now);

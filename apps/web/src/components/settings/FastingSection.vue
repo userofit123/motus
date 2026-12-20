@@ -62,7 +62,7 @@ const schedText = computed(() => {
     <div class="li"><div class="grow"><div class="t">Fast on a schedule</div><div class="s">{{ schedText }}</div></div><button class="qb acc" @click="scheduling = true">{{ sched.on ? "Edit" : "Set up" }}</button></div>
     <FastWindowBar v-if="sched.on" class="fs-bar" :target-h="sched.targetH" :start="sched.start" />
   </div>
-  <p v-if="sched.on" class="tiny">Skip a day or end a fast early on the <button class="lnk inl" @click="router.push('/fasting')">Fasting page</button>.</p>
+  <p v-if="sched.on" class="tiny">Cancel or postpone a fast, or end one early, on the <button class="lnk inl" @click="router.push('/fasting')">Fasting page</button>.</p>
 
   <div class="sh"><h2>Reminders and goals</h2></div>
   <div class="card">

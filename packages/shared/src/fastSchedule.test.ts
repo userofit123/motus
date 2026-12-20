@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FAST_SCHEDULE_DEFAULT, fastWindowRange, cleanFastSchedule, scheduledStarts, fastStatus, fastAutoStep, fastWeek, fastStreak, fastTrends, fastPeriod, type FastSchedule } from "./fastSchedule";
+import { FAST_SCHEDULE_DEFAULT, fastWindowRange, cleanFastSchedule, scheduledStarts, postponeFast, fastStatus, fastAutoStep, fastWeek, fastStreak, fastTrends, fastPeriod, type FastSchedule } from "./fastSchedule";
 import { cleanFastWindow, nextFastWindow, fastProgress, type Fast } from "./fasting";
 import { hms } from "./units";
 
@@ -19,19 +19,49 @@ describe("fasting schedule", () => {
   });
   it("lists the starts on the chosen days, marking skipped ones", () => {
     const s = { ...S, days: [6, 0], skip: ["2026-12-13"] };
-    expect(scheduledStarts(s, at(11, 0), at(15, 0))).toEqual([{ at: at(12, 20), day: "2026-12-12", skipped: false }, { at: at(13, 20), day: "2026-12-13", skipped: true }]);
+    expect(scheduledStarts(s, at(11, 0), at(15, 0))).toEqual([{ at: at(12, 20), h: 16, day: "2026-12-12", skipped: false, movedFrom: null }, { at: at(13, 20), h: 16, day: "2026-12-13", skipped: true, movedFrom: null }]);
+  });
+  it("postpones a scheduled fast, keeping its length or its end, inside its own window", () => {
+    const next = (sc: FastSchedule, now: number) => scheduledStarts(sc, now, now + 86400000 * 8)[0]!;
+    const w = next(S, at(12, 18)); // Saturday 20:00 - Sunday 12:00
+    // keep the length: 16 h from 22:00, so it ends at 14:00
+    expect(postponeFast(S, w, at(12, 22), "length", at(12, 18))).toEqual({ ok: true, move: { day: "2026-12-12", at: iso(at(12, 22)), h: 16 }, h: 16, end: at(13, 14) });
+    // keep the end: from 22:00 to 12:00 is 14 h
+    expect(postponeFast(S, w, at(12, 22), "end", at(12, 18))).toMatchObject({ ok: true, h: 14, end: at(13, 12) });
+    // refused: before now, before its scheduled time, past its end, under 1 h left, or into the next scheduled fast
+    expect(postponeFast(S, w, at(12, 17), "length", at(12, 18))).toMatchObject({ ok: false, why: "past" });
+    expect(postponeFast({ ...S }, w, at(12, 19), "length", at(12, 10))).toMatchObject({ ok: false, why: "early", at: at(12, 20) });
+    expect(postponeFast(S, w, at(13, 12), "end", at(12, 18))).toMatchObject({ ok: false, why: "late", at: at(13, 12) });
+    expect(postponeFast(S, w, at(13, 11, 30), "end", at(12, 18))).toMatchObject({ ok: false, why: "short", at: at(13, 11) });
+    expect(postponeFast(S, w, at(13, 6), "length", at(12, 18))).toMatchObject({ ok: false, why: "overlap", at: at(13, 20) });
+    // the next day skipped: nothing to run into
+    expect(postponeFast({ ...S, skip: ["2026-12-13"] }, w, at(13, 6), "length", at(12, 18))).toMatchObject({ ok: true, end: at(13, 22) });
+    // saved, the fast moves everywhere: its start, its hours, what it was scheduled for
+    const m = { ...S, moved: [{ day: "2026-12-12", at: iso(at(12, 22)), h: 14 }] };
+    expect(next(m, at(12, 18))).toEqual({ at: at(12, 22), h: 14, day: "2026-12-12", skipped: false, movedFrom: at(12, 20) });
+    expect(fastStatus(m, [], at(12, 21))).toMatchObject({ kind: "eat", until: at(12, 22) });
+    expect(fastStatus(m, [], at(12, 23))).toMatchObject({ kind: "fast", from: at(12, 22), until: at(13, 12) });
+    // moved back to its scheduled time: no move left
+    expect(postponeFast(m, next(m, at(12, 18)), at(12, 20), "length", at(12, 18))).toMatchObject({ ok: true, move: null });
+    // a fast moved past midnight still belongs to its day, and the next day's fast is still logged by itself
+    const late = { ...S, auto: true, since: iso(at(12, 9)), moved: [{ day: "2026-12-12", at: iso(at(13, 1)), h: 11 }] };
+    expect(fastAutoStep(late, [], at(13, 2))).toEqual({ start: { plan: "custom", targetH: 11, startedAt: iso(at(13, 1)), endedAt: null } });
+    expect(fastAutoStep(late, [fast("p", at(13, 1), at(13, 12), 11, { auto: true, plan: "custom" })], at(13, 21))).toMatchObject({ start: { plan: "16:8", startedAt: iso(at(13, 20)) } });
+    // cleaned: one per day (the last), old and broken ones dropped
+    expect(cleanFastSchedule({ moved: [{ day: "2026-12-12", at: iso(at(12, 21)), h: 16 }, { day: "2026-12-12", at: iso(at(12, 22)), h: 16 }, { day: "2026-11-01", at: iso(at(1, 1)), h: 16 }, { day: "2026-12-11", at: "x", h: 16 }] }, at(12, 9)).moved)
+      .toEqual([{ day: "2026-12-12", at: iso(at(12, 22)), h: 16 }]);
   });
   it("says fasting or eating, and for how long", () => {
-    expect(fastStatus(S, [], at(12, 21))).toEqual({ kind: "fast", from: at(12, 20), until: at(13, 12) });
-    expect(fastStatus(S, [fast("a", at(12, 20), at(13, 12))], at(13, 14))).toEqual({ kind: "eat", from: at(13, 12), until: at(13, 20), scheduled: true });
+    expect(fastStatus(S, [], at(12, 21))).toMatchObject({ kind: "fast", from: at(12, 20), until: at(13, 12), win: { day: "2026-12-12" } });
+    expect(fastStatus(S, [fast("a", at(12, 20), at(13, 12))], at(13, 14))).toMatchObject({ kind: "eat", from: at(13, 12), until: at(13, 20), scheduled: true, win: { day: "2026-12-13" } });
     // ended early: eating from then until the next start
-    expect(fastStatus(S, [fast("a", at(12, 20), at(13, 9))], at(13, 10))).toEqual({ kind: "eat", from: at(13, 9), until: at(13, 20), scheduled: true });
+    expect(fastStatus(S, [fast("a", at(12, 20), at(13, 9))], at(13, 10))).toMatchObject({ kind: "eat", from: at(13, 9), until: at(13, 20), scheduled: true });
     // a skipped day: eating on to the start after it
     expect(fastStatus({ ...S, skip: ["2026-12-12"] }, [], at(12, 21))).toMatchObject({ kind: "eat", until: at(13, 20) });
     expect(fastStatus(S, [fast("r", at(12, 20), null)], at(12, 21))).toBeNull();
     // no schedule: the hours the last window leaves to eat
     const off = { ...S, on: false };
-    expect(fastStatus(off, [fast("a", at(12, 0), at(12, 16))], at(12, 18))).toEqual({ kind: "eat", from: at(12, 16), until: at(13, 0), scheduled: false });
+    expect(fastStatus(off, [fast("a", at(12, 0), at(12, 16))], at(12, 18))).toEqual({ kind: "eat", from: at(12, 16), until: at(13, 0), scheduled: false, win: null });
     expect(fastStatus(off, [fast("a", at(12, 0), at(12, 16))], at(13, 1))).toBeNull();
     expect(fastStatus(off, [fast("a", at(10, 0), at(11, 12), 36)], at(11, 13))).toBeNull();
   });

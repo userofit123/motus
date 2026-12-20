@@ -1,6 +1,6 @@
 // Reading and writing synced rows, the same way on the server and on a device.
 // Rows travel as JSON made by to_jsonb and are written back with jsonb_populate_record, so every column type round-trips.
-import { cleanProgression, withDefaults } from "@motus/shared";
+import { cleanProgression, withDefaults, movedDay } from "@motus/shared";
 import type { Sql } from "../db";
 import { isUuid } from "../ids";
 import { SYNCED, SYNCED_BY_NAME } from "./tables";
@@ -69,8 +69,9 @@ export async function skippedFasts(q: Sql, userId: string, changes: Change[], tz
   const auto = changes.filter(autoFast), out = new Map<string, boolean>();
   if (!auto.length) return out;
   const settings = changes.filter((c) => c.tbl === "user_settings" && c.op === "upsert" && c.row).at(-1);
-  const skip = (settings ? withDefaults(settings.row!.data ?? {}) : await getSettings(q, userId)).fastSchedule.skip;
-  for (const c of auto) out.set(keyOf(c.tbl, c.pk), skip.includes(new Date(Date.parse(String(c.row!.started_at)) - tz * 60000).toISOString().slice(0, 10)));
+  const sc = (settings ? withDefaults(settings.row!.data ?? {}) : await getSettings(q, userId)).fastSchedule;
+  // a fast postponed past midnight (M-321) belongs to the day it was scheduled on
+  for (const c of auto) { const t = Date.parse(String(c.row!.started_at)); out.set(keyOf(c.tbl, c.pk), sc.skip.includes(movedDay(sc, t) ?? new Date(t - tz * 60000).toISOString().slice(0, 10))); }
   return out;
 }
 

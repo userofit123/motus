@@ -18,7 +18,7 @@ import { ago, useFmt } from "../core/format";
 import { recording, recTypeName } from "../workout/recording";
 import { iv, ivRunning } from "../workout/intervals";
 import { useFastActions, useFastClock } from "../core/fasting";
-import { fastPlanName, fastSeconds, nextFastWindow } from "@motus/shared";
+import { fastPlanName, fastSeconds, fastStatus, nextFastWindow, scheduledWindow } from "@motus/shared";
 import Sheet from "../components/Sheet.vue";
 import Icon from "../components/Icon.vue";
 import ProgramEditor from "../components/ProgramEditor.vue";
@@ -35,10 +35,12 @@ const fa = useFastActions();
 // the running fast's time so far counts up while the sheet is open
 const fastNow = useFastClock(() => !!fa.running.value);
 const fmt = useFmt();
-// the window Start fasting uses, and where it comes from
+// the window Start fasting uses, and where it comes from: inside a scheduled fast postponed to keep its end, its own
+// shorter hours (as startNext starts it)
 const FROM = { schedule: "your schedule's window", chosen: "your fasting window", last: "the window you used last" };
 const fastHint = computed(() => {
-  const w = nextFastWindow(s.value.fastSchedule, s.value.fastWindow, fa.last.value);
+  const sc = s.value.fastSchedule, st = fastStatus(sc, fa.list.value, Date.now()), nw = nextFastWindow(sc, s.value.fastWindow, fa.last.value);
+  const w = st?.kind === "fast" ? { ...nw, ...scheduledWindow(sc, st.win) } : nw;
   return w.from === "default" ? "Time a fast against a window such as 16:8" : `${fastPlanName(w.plan, w.targetH)}, ${FROM[w.from]}`;
 });
 const fastTap = async () => { emit("close"); await (fa.running.value ? fa.end() : fa.startNext()); };

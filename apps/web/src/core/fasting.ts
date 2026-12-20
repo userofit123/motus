@@ -2,7 +2,7 @@
 // the fast running now, starting one in the last window, and ending it (early ends ask first).
 import { computed, onScopeDispose, readonly, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import { FAST_AUTO_LOGGED, FEEL_WORDS, TOPICS, fastPlanName, fastSeconds, fastReached, fastAutoStep, fastStatus, nextFastWindow, ymd, type Fast, type FastSchedule } from "@motus/shared";
+import { FAST_AUTO_LOGGED, FEEL_WORDS, TOPICS, fastPlanName, fastSeconds, fastReached, fastAutoStep, fastStatus, nextFastWindow, scheduledWindow, ymd, type Fast, type FastMove, type FastSchedule } from "@motus/shared";
 import { useFasts, useSettings, useChange, saveSettings } from "../api/queries";
 import { api } from "../api/client";
 import { invalidate } from "../api/live";
@@ -34,11 +34,11 @@ export function useFastActions() {
   // a second tap while the first is on its way does nothing (the server keeps one fast running either way); a refused
   // start or end reloads the list, so a fast started or ended elsewhere shows at once
   // in the next fast's window (the schedule's, the one chosen in Settings → Fasting, or the last one), from the
-  // scheduled start when inside a scheduled window
+  // scheduled start when inside a scheduled window (in that window's hours: fewer when it was postponed to keep its end)
   async function startNext(): Promise<boolean> {
     if (startF.busy.value) return false;
     const sc = s.value.fastSchedule, st = fastStatus(sc, list.value, Date.now());
-    const { plan, targetH } = nextFastWindow(sc, s.value.fastWindow, last.value);
+    const nw = nextFastWindow(sc, s.value.fastWindow, last.value), { plan, targetH } = st?.kind === "fast" ? scheduledWindow(sc, st.win) : nw;
     const startedAt = st?.kind === "fast" ? new Date(st.from).toISOString() : undefined;
     try { await startF.run({ plan, targetH, startedAt }); } catch (e) { invalidate(FAST_TOPICS); toastError(e); return false; }
     toast(`${fastPlanName(plan, targetH)} fast started`);
@@ -96,9 +96,10 @@ export const fastWhen = (fmt: ReturnType<typeof useFmt>["value"], ms: number, no
   return d.toDateString() === new Date(now).toDateString() ? t : `${fmt.date(d, { weekday: "short" })} ${t}`;
 };
 
-/** "Next fast 22:00" and "until 14:00" (with the day when it ends on another): for the Fasting page and Home */
-export const nextFastParts = (fmt: ReturnType<typeof useFmt>["value"], start: number, targetH: number, now = Date.now()) =>
-  [`Next fast ${fastWhen(fmt, start, now)}`, `until ${fastWhen(fmt, start + targetH * 3600000, now)}`];
+/** "Next fast 22:00" and "until 14:00" (with the day when it ends on another), and "Postponed from 20:00" for a fast
+ *  that was: for the Fasting page and Home */
+export const nextFastParts = (fmt: ReturnType<typeof useFmt>["value"], start: number, targetH: number, now = Date.now(), movedFrom: number | null = null) =>
+  [`Next fast ${fastWhen(fmt, start, now)}`, `until ${fastWhen(fmt, start + targetH * 3600000, now)}`, ...(movedFrom == null ? [] : [`Postponed from ${fastWhen(fmt, movedFrom, now)}`])];
 
 /** The fast to ask "How did you feel?" about (shown by Overlays): see useFastFeelStep. */
 export const feelFor = ref<Fast | null>(null);
@@ -126,6 +127,9 @@ export function useFastFeelStep() {
  *  and its window isn't shown as due. */
 export const setSkip = (s: FastSchedule, day: string, skip: boolean) =>
   saveSettings({ fastSchedule: { skip: skip ? [...new Set([...s.skip, day])] : s.skip.filter((d) => d !== day) } }, { quiet: true });
+/** Postpone the scheduled fast of `day` (local "YYYY-MM-DD") to `move`, or put it back at its scheduled time (null). */
+export const setMove = (s: FastSchedule, day: string, move: FastMove | null) =>
+  saveSettings({ fastSchedule: { moved: [...s.moved.filter((m) => m.day !== day), ...(move ? [move] : [])] } }, { quiet: true });
 /** A fast the schedule logged that the person cancels or deletes: its day becomes skipped, so it isn't logged again. */
 export const skipIfAuto = (s: FastSchedule, f: Fast) => (f.auto ? setSkip(s, ymd(new Date(f.startedAt)), true) : undefined);
 
