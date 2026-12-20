@@ -2,6 +2,10 @@
 
 The top entry's version is the one the release workflow publishes. Add a new `## [x.y.z]` section to release.
 
+## [0.1.59] - 2026-12-20
+
+- You can cancel or postpone a scheduled fast, and choose whether it keeps its length or its end time.
+
 ## [0.1.58] - 2026-12-20
 
 - The active exercise shows its target reps right under the muscle name.
