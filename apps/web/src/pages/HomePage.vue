@@ -4,7 +4,7 @@
 // (no reminder waiting, no goal due soon, no program running) stays away until it has; feature blocks need their feature.
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
-import { num, percentChange, weekStartDate, orderGoals, dismissalPatch, HOME_BLOCKS, GLANCE_RINGS, ageOf, stepsTarget, sleepRange, fastPlanName, fastSeconds, fastReached, fastStatus, nextFastWindow, fastPhaseNow, fastPhaseTimes, type Goal, type HomeData, type HomeSuggestion, type HomePlan, type HomeRecord, type HomeGroup, type HomeWeek, type ScoreKey, type GlanceRing } from "@motus/shared";
+import { num, percentChange, weekStartDate, orderGoals, dismissalPatch, HOME_BLOCKS, GLANCE_RINGS, DEFAULT_GLANCE_RINGS, ageOf, stepsTarget, sleepRange, fastPlanName, fastSeconds, fastReached, fastStatus, nextFastWindow, fastPhaseNow, fastPhaseTimes, type Goal, type HomeData, type HomeSuggestion, type HomePlan, type HomeRecord, type HomeGroup, type HomeWeek, type ScoreKey, type GlanceRing } from "@motus/shared";
 import { useCalendar, useHome, useSettings, saveSettings, useAchievements, useGoals, useHealthAvailable, useHealthDay, useReadiness, useHealthScores, useSleep, useDaily, useTypeName, loaded, type HealthAvailable, type ReadinessPart, type ReadinessBuilding } from "../api/queries";
 import { api } from "../api/client";
 import { invalidate, queryClient } from "../api/live";
@@ -83,7 +83,7 @@ const META: Record<string, { name: string; desc: string; icon: string; size: Siz
   scoreActivity: { name: "Activity score", desc: "Your last 7 days of active minutes and steps against the guidelines", icon: "moveRing", size: "m" },
   scoreStrength: { name: "Strength score", desc: "Your last 7 days of strength training against the guidelines", icon: "dumbbell", size: "m" },
   // off until picked in Edit home (M-260, M-261)
-  quickStats: { name: "Today at a glance", desc: "Rings for today's steps, resting heart rate and active calories, last night's sleep, your readiness and your fast", icon: "eye", size: "m" },
+  quickStats: { name: "Today at a glance", desc: "Rings for the numbers you pick: steps, heart, sleep, readiness, scores, workouts and more", icon: "eye", size: "m" },
   calendarDay: { name: "Your day", get desc() { return `Today as the Calendar shows it: your ${adviceWord(dev.value)}'s numbers, the day by hour, and your workouts and activities`; }, icon: "calendar", size: "l" },
 };
 // a block whose feature is off is absent everywhere, Edit home included
@@ -329,7 +329,9 @@ const NO_TARGET = "color-mix(in srgb, var(--acc) 30%, transparent)";
 // its usual is still being learnt there is no score to read yet, so Heart (or Sleep, without heart data) on today, where
 // the readings it is learning from come in. The Readiness block and its ring both open this
 const readyTo = computed(() => (rd.value?.score != null ? "/stats?tab=scores" : `/stats?tab=${avail.data.value?.heart ? "heart" : "sleep"}&day=${today}`));
-interface Glance { key: GlanceRing; icon: string; label: string; value: string; unit?: string; pct: number; done?: boolean; color?: string; aria: string; to: string }
+interface Glance { key: GlanceRing; icon: string; label: string; value: string; unit?: string; pct: number; done?: boolean; color?: string; aria: string; to: string | (() => void) }
+// mood and water have no Stats tab: their ring opens the Daily log's days
+const openDaily = () => { dailySheet.value = true; };
 const glance = computed<Glance[]>(() => {
   const d = day.value, out: Glance[] = [], on = (tab: string, at = today) => `/stats?tab=${tab}&day=${at}`;
   if (d?.steps != null && s.value.features.steps) {
@@ -362,9 +364,40 @@ const glance = computed<Glance[]>(() => {
       out.push({ key: "fasting", icon: "clock", label: "Last fast", value: v, pct: fastSeconds(last) / (last.targetH * 3600), done: fastReached(last), aria: `Last fast ${v}`, to }); }
     else out.push({ key: "fasting", icon: "clock", label: "No fasts yet", value: "-", pct: 0, aria: "No fasts yet", to });
   }
-  // only the rings picked in Edit home (all of them unless some were switched off)
+  // the health scores (Health scores on): each out of 100, in the colour of its word (Low warns)
+  if (s.value.features.scores) {
+    const sc = (key: "sleepScore" | "activityScore" | "strengthScore", k: ScoreKey, icon: string, label: string, tab: string) => {
+      const v = scoresQ.data.value?.[k];
+      if (v) out.push({ key, icon, label, value: String(v.score), pct: v.score / 100, color: v.label === "Low" ? "var(--warn)" : undefined, aria: `${label} ${v.score} out of 100, ${v.label}`, to: tab });
+    };
+    sc("sleepScore", "sleep", SCORE_META.sleep.icon, SCORE_META.sleep.name, "/stats?tab=scores");
+    sc("activityScore", "activity", SCORE_META.activity.icon, SCORE_META.activity.name, "/stats?tab=scores");
+    sc("strengthScore", "strength", SCORE_META.strength.icon, SCORE_META.strength.name, "/stats?tab=scores");
+  }
+  // workouts so far this week against last week's whole week (a faint full ring when last week had none to reach)
+  if (!fresh.value && h.value) {
+    const prev = weeks.value.length > 1 ? weeks.value[weeks.value.length - 2]!.workouts : 0, n = tw.value.workouts;
+    out.push({ key: "workouts", icon: "calendar", label: "Workouts this week", value: String(n), pct: prev ? n / prev : 1, done: !!prev && n >= prev, color: prev ? undefined : NO_TARGET,
+      aria: prev ? `Workouts this week ${n}, last week ${prev}` : `Workouts this week ${n}`, to: "/stats?tab=overview" });
+  }
+  // the last 7 days' training load against your usual (Training load on); a faint ring while there is no usual yet
+  const ld = s.value.features.trainingLoad ? partOf("load") : undefined;
+  if (ld?.value != null) out.push({ key: "load", icon: "load", label: "Training load", value: fmt.value.num(ld.value, 0), unit: "pts", pct: ld.baseline ? ld.value / ld.baseline : 1, color: ld.baseline ? undefined : NO_TARGET,
+    aria: `Training load ${fmt.value.num(ld.value, 0)} load points in the last 7 days`, to: on("heart") });
+  // band readings with no number to reach: a faint full ring, as resting heart rate
+  const hrv = d?.hrv ?? partOf("hrv")?.value ?? null;
+  if (hrv != null) out.push({ key: "hrv", icon: "wave", label: "HRV", value: String(Math.round(hrv)), unit: "ms", pct: 1, color: NO_TARGET, aria: `HRV ${Math.round(hrv)} ms`, to: on("heart") });
+  if (d?.spo2 != null) out.push({ key: "spo2", icon: "activity", label: "Blood oxygen", value: `${Math.round(d.spo2)}%`, pct: d.spo2 / 100, aria: `Blood oxygen ${Math.round(d.spo2)} percent`, to: on("heart") });
+  // typed in the Daily log (Daily log on): mood out of 5, and today's water as a reading (it has no goal)
+  if (s.value.features.dailyLog) {
+    const log = (kind: string) => { const x = (dailyQ.data.value ?? []).find((r) => r.kind === kind && String(r.date).slice(0, 10) === today); return x ? Number(x.value) : null; };
+    const mood = log("mood"), water = log("water_ml");
+    if (mood) out.push({ key: "mood", icon: "smile", label: "Mood", value: String(mood), unit: "of 5", pct: mood / 5, aria: `Mood ${mood} out of 5`, to: openDaily });
+    if (water) out.push({ key: "water", icon: "water", label: "Water", ...unitOf(fmt.value.num(water, 0) + " ml"), pct: 1, color: NO_TARGET, aria: `Water today ${fmt.value.num(water, 0)} ml`, to: openDaily });
+  }
+  // only the rings picked in Edit home (the first six unless others were switched on)
   const shown = new Set(s.value.home.glance);
-  return out.filter((x) => shown.has(x.key));
+  return GLANCE_RINGS.map((k) => out.find((x) => x.key === k)).filter((x): x is Glance => !!x && shown.has(x.key));
 });
 // Your day (M-261, first named Today's calendar): the Calendar's card for today, read only while the block is on
 const todayCal = useCalendar({ from: today, to: today }, computed(() => isOn("calendarDay")));
@@ -453,7 +486,7 @@ const solo = computed(() => {
   return out;
 });
 async function reset() {
-  if (await confirm("Put Home back the way it started?", { text: "Blocks go back to their first order and switches, and Today at a glance shows all its rings again. Pinned goals stay.", ok: "Reset" })) saveSettings({ home: { blocks: HOME_BLOCKS, glance: [...GLANCE_RINGS] } });
+  if (await confirm("Put Home back the way it started?", { text: "Blocks go back to their first order and switches, and Today at a glance shows its first rings again. Pinned goals stay.", ok: "Reset" })) saveSettings({ home: { blocks: HOME_BLOCKS, glance: [...DEFAULT_GLANCE_RINGS] } });
 }
 
 // Today at a glance's rings: which ones it shows, in its fixed order, from its Edit home tile as Pinned goals' are
@@ -466,12 +499,28 @@ const GLANCE_ROWS = computed<Record<GlanceRing, { icon: string; t: string; s: st
   readiness: { icon: "gauge", t: "Readiness", s: "Today's score out of 100" },
   activeKcal: { icon: "flame", t: "Active calories", s: "Today, in kcal" },
   fasting: { icon: "clock", t: "Fasting", s: "The time in your fast, or the time left in your window" },
+  sleepScore: { icon: SCORE_META.sleep.icon, t: SCORE_META.sleep.name, s: "Your last 7 nights, out of 100" },
+  activityScore: { icon: SCORE_META.activity.icon, t: SCORE_META.activity.name, s: "Your last 7 days, out of 100" },
+  strengthScore: { icon: SCORE_META.strength.icon, t: SCORE_META.strength.name, s: "Your last 7 days, out of 100" },
+  workouts: { icon: "calendar", t: "Workouts this week", s: "So far this week, against last week's total" },
+  load: { icon: "load", t: "Training load", s: "The last 7 days, against your usual" },
+  hrv: { icon: "wave", t: "HRV", s: "Your latest reading, in ms" },
+  spo2: { icon: "activity", t: "Blood oxygen", s: "Your latest reading, in percent" },
+  mood: { icon: "smile", t: "Mood", s: "Today's mood from your Daily log, out of 5" },
+  water: { icon: "water", t: "Water", s: "Today's water from your Daily log, in ml" },
 }));
-// a ring is offered only when its feature is on (Steps for steps, Fasting for the fast)
-const glanceKeys = computed(() => GLANCE_RINGS.filter((k) => (k !== "steps" || s.value.features.steps) && (k !== "fasting" || s.value.features.fasting)));
-// rings to a row, so no row is left with one lonely ring: up to three in a narrow block (four make two and two), up to
-// five in a wide one (six make three and three); each row's rings share its whole width, so the last row is never short
-const perRow = (n: number, wide: boolean) => (wide ? (n <= 5 ? Math.max(n, 1) : n === 7 ? 4 : 3) : n % 3 === 1 ? 2 : Math.min(Math.max(n, 1), 3));
+// a ring is offered only when its feature is on
+const GLANCE_NEEDS: Partial<Record<GlanceRing, string>> = { steps: "steps", fasting: "fasting", sleepScore: "scores", activityScore: "scores", strengthScore: "scores", load: "trainingLoad", mood: "dailyLog", water: "dailyLog" };
+const glanceKeys = computed(() => GLANCE_RINGS.filter((k) => !GLANCE_NEEDS[k] || s.value.features[GLANCE_NEEDS[k]!]));
+// rings to a row. Rows share the block's whole width and differ by at most one ring, the longer rows first (7 on a phone are
+// 3, 2, 2; 11 on a computer 4, 4, 3), so none is left with one lonely ring. Each ring spans a share of 60 grid columns
+// (60 divides by 2 to 5); `max` is the most to a row: three in a narrow block, five in a wide one
+const spans = (n: number, max: number): number[] => {
+  const rows = Math.max(1, Math.ceil(n / max)), out: number[] = [];
+  for (let r = 0; r < rows; r++) { const size = Math.floor(n / rows) + (r < n % rows ? 1 : 0); for (let i = 0; i < size; i++) out.push(60 / size); }
+  return out;
+};
+const glanceSpans = computed(() => ({ narrow: spans(glance.value.length, 3), wide: spans(glance.value.length, 5) }));
 const setGlance = (k: GlanceRing, on: boolean) =>
   saveSettings({ home: { glance: GLANCE_RINGS.filter((x) => (x === k ? on : s.value.home.glance.includes(x))) } }, { quiet: true });
 
@@ -520,7 +569,7 @@ await loaded(home, ach, avail, hDay, ready, nightsQ, dailyQ, todayCal);
         <div class="tiny">{{ META[x.id]!.desc }}</div>
         <div class="emv">
           <button v-if="x.id === 'pinned'" class="lnk inl" @click="pinOpen = true">{{ picked.length ? `${picked.length} pinned, change` : "Pin goals" }}</button>
-          <button v-else-if="x.id === 'quickStats'" class="lnk inl" @click="glanceOpen = true">{{ s.home.glance.length ? (s.home.glance.length === GLANCE_RINGS.length ? `All ${GLANCE_RINGS.length} rings, change` : `${s.home.glance.length} of ${GLANCE_RINGS.length} rings, change`) : "Choose rings" }}</button>
+          <button v-else-if="x.id === 'quickStats'" class="lnk inl" @click="glanceOpen = true">{{ s.home.glance.length ? (s.home.glance.length === glanceKeys.length ? `All ${glanceKeys.length} rings, change` : `${s.home.glance.length} of ${glanceKeys.length} rings, change`) : "Choose rings" }}</button>
           <span class="grow" />
           <button class="ib sm plain" :class="{ end: i === 0 }" :aria-disabled="i === 0" :aria-label="`Move ${META[x.id]!.name} earlier`" :title="`Move ${META[x.id]!.name} earlier`" @click="moveBlock(i, i - 1)"><Icon name="up" :size="18" /></button>
           <button class="ib sm plain" :class="{ end: i === listed.length - 1 }" :aria-disabled="i === listed.length - 1" :aria-label="`Move ${META[x.id]!.name} later`" :title="`Move ${META[x.id]!.name} later`" @click="moveBlock(i, i + 1)"><Icon name="down" :size="18" /></button>
@@ -807,8 +856,8 @@ await loaded(home, ach, avail, hDay, ready, nightsQ, dailyQ, todayCal);
         <!-- today at a glance: a ring per picked number, each opening the Stats tab that shows it in full; every row shares the full width, whatever the count -->
         <div v-else-if="id === 'quickStats'" class="card hb wkc sz-m" :data-solo="solo.has(id) || undefined">
           <div class="ch"><span class="bi"><Icon name="eye" :size="15" /></span><span class="t grow">Today at a glance</span></div>
-          <div class="glance" :style="{ '--per': perRow(glance.length, false), '--per-wide': perRow(glance.length, true) }">
-            <div v-for="x in glance" :key="x.key" class="gl click" :aria-label="x.aria" :title="x.aria" v-bind="link(x.to)">
+          <div class="glance">
+            <div v-for="(x, i) in glance" :key="x.key" class="gl click" :style="{ '--s': glanceSpans.narrow[i], '--sw': glanceSpans.wide[i] }" :aria-label="x.aria" :title="x.aria" v-bind="link(x.to)">
               <span class="glr"><Ring :pct="x.pct" :size="52" :color="x.color" /><Icon :name="x.icon" :size="18" class="gli" :class="{ done: x.done }" /></span>
               <span class="glv">{{ x.value }} <small v-if="x.unit">{{ x.unit }}</small></span>
               <span class="gll">{{ x.label }}</span>
@@ -913,10 +962,13 @@ html.phone .hgrid .sz-m { grid-column: 1 / -1; }
    whole width, so a short last row is never left small and centred (--per and --per-wide come from the ring count).
    Names are the stat tiles' size and may take two lines; each keeps room for two, so every column of a row is as tall
    and their rings, values and names line up */
-.glance { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--hg) var(--tdy); }
-.gl { flex: 1 1 calc((100% - (var(--per) - 1) * var(--tdy)) / var(--per)); max-width: 100%; }
-@container (min-width: 440px) { .gl { flex-basis: calc((100% - (var(--per-wide) - 1) * var(--tdy)) / var(--per-wide)); } }
+.glance { display: grid; grid-template-columns: repeat(60, minmax(0, 1fr)); row-gap: var(--hg); }
+.gl { grid-column: span var(--s); padding-inline: calc(var(--tdy) / 2); }
+@container (min-width: 440px) { .gl { grid-column: span var(--sw); } }
 .gl { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding-block: var(--tdy); text-align: center; border-radius: var(--r-sm); }
+/* a press nudges the ring in, as the app's other tappable tiles do */
+.gl.click { transition: transform 160ms var(--ease, ease-out), background-color 160ms; }
+.gl.click:active { transform: scale(0.97); }
 @media (hover: hover) { .gl.click:hover { background: color-mix(in srgb, var(--tx) 3%, transparent); } }
 .glr { position: relative; display: grid; place-items: center; margin-bottom: 4px; }
 /* the icon in the ring turns the accent once its number is reached (the ring's own check would sit on it) */

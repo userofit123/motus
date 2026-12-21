@@ -146,13 +146,18 @@ export function cleanHomeBlocks(saved: unknown): HomeBlock[] {
   return out;
 }
 
-/** Today at a glance's rings, in the order the block draws them (M-260); a new account has all of them */
-export const GLANCE_RINGS = ["steps", "restingHr", "sleep", "readiness", "activeKcal", "fasting"] as const;
+/** Every ring Today at a glance can draw, in the order it draws them (M-260, M-324). Each shows only with its feature or reading. */
+export const GLANCE_RINGS = [
+  "steps", "restingHr", "sleep", "readiness", "activeKcal", "fasting",
+  "sleepScore", "activityScore", "strengthScore", "workouts", "load", "hrv", "spo2", "mood", "water",
+] as const;
 export type GlanceRing = (typeof GLANCE_RINGS)[number];
+/** The rings a new account starts with: the first six; the rest are picked in Choose rings so the block isn't crowded. */
+export const DEFAULT_GLANCE_RINGS: readonly GlanceRing[] = ["steps", "restingHr", "sleep", "readiness", "activeKcal", "fasting"];
 /** The rings picked for Today at a glance made safe (they sync from any device): unknown keys and repeats dropped, kept in
- *  the block's order. Nothing saved means all of them; an empty list stays empty (every ring switched off on purpose). */
+ *  the block's order. Nothing saved means the default rings; an empty list stays empty (every ring switched off on purpose). */
 export function cleanGlance(saved: unknown): GlanceRing[] {
-  if (!Array.isArray(saved)) return [...GLANCE_RINGS];
+  if (!Array.isArray(saved)) return [...DEFAULT_GLANCE_RINGS];
   return GLANCE_RINGS.filter((k) => saved.includes(k));
 }
 
@@ -185,7 +190,7 @@ export const DEFAULT_SETTINGS: Settings = {
   platesKg: [25, 20, 15, 10, 5, 2.5, 1.25],
   platesLb: [45, 35, 25, 10, 5, 2.5],
   workdays: null,
-  home: { blocks: HOME_BLOCKS, hidden: {}, goals: [], glance: [...GLANCE_RINGS] },
+  home: { blocks: HOME_BLOCKS, hidden: {}, goals: [], glance: [...DEFAULT_GLANCE_RINGS] },
   goalsOrder: [],
   features: FEATURE_DEFAULTS,
   notifications: { scheduled: true, fasting: false },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanHomeBlocks, cleanGlance, GLANCE_RINGS, cleanGoalsOrder, orderGoals, withDefaults, HOME_BLOCKS, WORKOUT_SOUNDS, cleanWorkoutSound } from "./settings";
+import { cleanHomeBlocks, cleanGlance, GLANCE_RINGS, DEFAULT_GLANCE_RINGS, cleanGoalsOrder, orderGoals, withDefaults, HOME_BLOCKS, WORKOUT_SOUNDS, cleanWorkoutSound } from "./settings";
 
 const ids = (x: { id: string }[]) => x.map((s) => s.id);
 
@@ -53,11 +53,11 @@ describe("Home blocks", () => {
 });
 
 describe("Today at a glance's rings", () => {
-  it("shows every ring when nothing is saved", () => {
-    expect(withDefaults({}).home.glance).toEqual([...GLANCE_RINGS]);
-    expect(withDefaults({ home: { blocks: [] } }).home.glance).toEqual([...GLANCE_RINGS]);
-    expect(cleanGlance(undefined)).toEqual([...GLANCE_RINGS]);
-    expect(cleanGlance("steps")).toEqual([...GLANCE_RINGS]);
+  it("shows the default rings when nothing is saved", () => {
+    expect(withDefaults({}).home.glance).toEqual([...DEFAULT_GLANCE_RINGS]);
+    expect(withDefaults({ home: { blocks: [] } }).home.glance).toEqual([...DEFAULT_GLANCE_RINGS]);
+    expect(cleanGlance(undefined)).toEqual([...DEFAULT_GLANCE_RINGS]);
+    expect(cleanGlance("steps")).toEqual([...DEFAULT_GLANCE_RINGS]);
   });
   it("drops unknown keys and repeats, and keeps the block's order", () => {
     expect(cleanGlance(["activeKcal", "nope", "steps", "steps", 3, null, "sleep"])).toEqual(["steps", "sleep", "activeKcal"]);
@@ -65,6 +65,8 @@ describe("Today at a glance's rings", () => {
   });
   it("keeps every ring switched off", () => {
     expect(cleanGlance([])).toEqual([]);
+    expect(cleanGlance(["mood", "steps", "sleepScore"])).toEqual(["steps", "sleepScore", "mood"]);
+    expect(DEFAULT_GLANCE_RINGS.length).toBeLessThan(GLANCE_RINGS.length);
     expect(withDefaults({ home: { glance: [] } }).home.glance).toEqual([]);
   });
 });
