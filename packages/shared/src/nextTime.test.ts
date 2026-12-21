@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyStructure, cleanProgression, pairSets, planNext, type RoutineSetLike, stepDown, stepUp, structureChanges } from "./nextTime";
+import { applyStructure, cleanProgression, nextTrend, pairSets, planNext, type RoutineSetLike, stepDown, stepUp, structureChanges } from "./nextTime";
 import { progressionDefaultsOf, withDefaults } from "./settings";
 import { opensSideRound, planSetRest, restAfterSet, sideRounds } from "./training";
 import type { WorkoutExercise, WorkoutSet } from "./types";
@@ -545,5 +545,27 @@ describe("left and right sets in another order", () => {
     const w = today([[null], [null, "warmup"], [null]]);
     expect(rows(r, w)).toEqual([["sets:re1", "Use this workout's set order for Curl", "You did 1 set, then 1 warm-up, then 1 set · the routine has 1 warm-up, then 2 sets"]]);
     expect((applyStructure(r, w, ["sets:re1"])![0] as any).sets.map((s: any) => s.kind)).toEqual(["normal", "warmup", "normal"]);
+  });
+});
+
+describe("nextTrend (M-323)", () => {
+  it("compares next time with what you lifted, not the plan: 7.5 kg done, 10 kg next, 12.5 planned is up", () => {
+    expect(nextTrend(7.5, 12.5, 10)).toBe("up");
+    expect(nextTrend(12.5, 12.5, 15)).toBe("up");
+  });
+  it("lighter next time than you lifted is down, the same weight has no arrow", () => {
+    expect(nextTrend(12.5, 12.5, 10)).toBe("down");
+    expect(nextTrend(12.5, 12.5, 12.5)).toBeNull();
+    expect(nextTrend(12.5, 7.5, 12.5)).toBeNull();
+  });
+  it("a set not ticked falls back to the planned weight; no weight anywhere gives no arrow", () => {
+    expect(nextTrend(null, 12.5, 15)).toBe("up");
+    expect(nextTrend(undefined, 12.5, 10)).toBe("down");
+    expect(nextTrend(null, null, 10)).toBeNull();
+    expect(nextTrend(10, 10, null)).toBeNull();
+  });
+  it("assisted: less help is up, more help is down", () => {
+    expect(nextTrend(40, 40, 35, true)).toBe("up");
+    expect(nextTrend(40, 40, 45, true)).toBe("down");
   });
 });

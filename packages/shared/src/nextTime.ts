@@ -55,6 +55,17 @@ export function progressionOf(p: unknown, d: ProgressionDefaults, ex?: { increme
 /** One side at a time: the routine has left and right sets, or the exercise itself is one-sided. */
 export const oneSideOf = (sets: { side?: string | null }[], ex?: { unilateral?: boolean } | null) => !!ex?.unilateral || sets.some((s) => s.side === "L" || s.side === "R");
 
+/** Which way next time's weight goes for one set of the Next time sheet: against what you lifted today (the set you
+ * ticked in its place), so 7.5 kg done and 10 kg next is up even when the routine planned 12.5. Without a ticked set
+ * (skipped, not ticked, an added set) it falls back to the weight the routine planned. No weight on either side (reps,
+ * time or distance only), or the same weight: null, no arrow. Assisted: the weight is help, so less of it is up. */
+export function nextTrend(did: number | null | undefined, planned: number | null | undefined, next: number | null | undefined, assisted = false): "up" | "down" | null {
+  const base = did ?? planned;
+  if (base == null || next == null) return null;
+  const delta = (next - base) * (assisted ? -1 : 1);
+  return delta > 0 ? "up" : delta < 0 ? "down" : null;
+}
+
 /** Next time's weight after every set reached the top of the range: the weight that today's set (weight x reps) says you
  * can lift for the range's bottom reps (estimated one-rep max), on the step's grid, and at least one step heavier. */
 export function heavierFor(weightKg: number, reps: number, bottomReps: number, stepKg: number): number {

@@ -3,7 +3,7 @@ import type { NextChange } from "@motus/shared";
 /** one set (or a run of numbered sets in a row reading the same, `label` "1-6") of an exercise listed, each value in
  * parts shown a line each (["47.5 kg", "× 12"], ["-"] when empty): what the routine planned before this workout, what
  * was done today in its place, and where next time starts it. `label` is the set's badge (1, 3L, W, D1), `side` its
- * side when left and right are shown, `trend` next time's weight against the plan's (today's when nothing was planned),
+ * side when left and right are shown, `trend` next time's weight against what you did (the planned weight when the set wasn't ticked),
  * `join` whether it opens a left and right round with no rest between with the next row (sideJoins), drawn as a bar,
  * `same` whether next time reads as planned (listed so every set shows, its Next not bold) */
 export interface NextSet { key: number; lastKey?: number; label: string; kind: string; side: string | null; planned: string[]; did: string[]; next: string[]; trend: "up" | "down" | null; join?: boolean; same: boolean }

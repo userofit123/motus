@@ -5,7 +5,7 @@
 // differed from the routine (listed, each saved only when switched on). Then how it felt, notes, body weight.
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
-import { applyStructure, planNext, progressionDefaultsOf, restDefaultsOf, sideJoins, structureChanges, pairSets, usesReps, usesWeight, workoutScore, workoutSoFar, type Routine, type StructureChange, type Tracking, type Workout } from "@motus/shared";
+import { applyStructure, nextTrend, planNext, progressionDefaultsOf, restDefaultsOf, sideJoins, structureChanges, pairSets, usesReps, usesWeight, workoutScore, workoutSoFar, type Routine, type StructureChange, type Tracking, type Workout } from "@motus/shared";
 import { useWorkout, endWorkout, finishDraft } from "./useWorkout";
 import { api } from "../api/client";
 import { settle } from "../api/outbox";
@@ -141,11 +141,11 @@ const nextTime = computed(() => {
       const planned = b ? numbersParts(b, t) : ["-"], next = numbersParts(x, t);
       // a set in its place but not ticked isn't saved, so it says so; no set in its place at all: "-"
       const p0 = placed[j], d0 = p0?.done ? p0 : null, done = d0 ? numbersParts(d0, t) : p0 ? ["Not ticked"] : ["-"];
-      // the arrow says what changes in the routine: next time against the plan (today's only when nothing was planned)
-      const base = b?.weightKg ?? d0?.weightKg;
-      const delta = base != null && x.weightKg != null ? (x.weightKg - base) * (t === "assisted" ? -1 : 1) : 0;
+      // the arrow compares next time with what you lifted (YOU DID), so 7.5 kg done and 10 kg next is up, green, whatever the
+      // plan said; a set not ticked falls back to the planned weight (nextTrend)
+      const trend = nextTrend(d0?.weightKg, b?.weightKg, x.weightKg, t === "assisted");
       const same = (b ? setText(b, t) : "-") === setText(x, t);
-      return { key: j, label: setLabel(aft, j, sides), kind: x.kind, side: sides ? x.side ?? null : null, planned, did: done, next, trend: delta > 0 ? "up" : delta < 0 ? "down" : null, same };
+      return { key: j, label: setLabel(aft, j, sides), kind: x.kind, side: sides ? x.side ?? null : null, planned, did: done, next, trend, same };
     });
     const extra = (e?.sets ?? []).filter((s) => s.done && !placed.includes(s));
     extra.forEach((s, k) => {
