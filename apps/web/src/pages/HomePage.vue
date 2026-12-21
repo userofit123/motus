@@ -83,7 +83,7 @@ const META: Record<string, { name: string; desc: string; icon: string; size: Siz
   scoreActivity: { name: "Activity score", desc: "Your last 7 days of active minutes and steps against the guidelines", icon: "moveRing", size: "m" },
   scoreStrength: { name: "Strength score", desc: "Your last 7 days of strength training against the guidelines", icon: "dumbbell", size: "m" },
   // off until picked in Edit home (M-260, M-261)
-  quickStats: { name: "Today at a glance", desc: "Rings for today's steps, resting heart rate and active calories, last night's sleep and your readiness", icon: "eye", size: "m" },
+  quickStats: { name: "Today at a glance", desc: "Rings for today's steps, resting heart rate and active calories, last night's sleep, your readiness and your fast", icon: "eye", size: "m" },
   calendarDay: { name: "Your day", get desc() { return `Today as the Calendar shows it: your ${adviceWord(dev.value)}'s numbers, the day by hour, and your workouts and activities`; }, icon: "calendar", size: "l" },
 };
 // a block whose feature is off is absent everywhere, Edit home included
@@ -332,7 +332,7 @@ const readyTo = computed(() => (rd.value?.score != null ? "/stats?tab=scores" : 
 interface Glance { key: GlanceRing; icon: string; label: string; value: string; unit?: string; pct: number; done?: boolean; color?: string; aria: string; to: string }
 const glance = computed<Glance[]>(() => {
   const d = day.value, out: Glance[] = [], on = (tab: string, at = today) => `/stats?tab=${tab}&day=${at}`;
-  if (d?.steps != null) {
+  if (d?.steps != null && s.value.features.steps) {
     const t = stepGoal.value?.target || stepsTarget(age.value);
     out.push({ key: "steps", icon: "steps", label: "Steps", value: fmt.value.num(d.steps, 0), pct: d.steps / t, done: d.steps >= t,
       aria: `Steps today ${fmt.value.num(d.steps, 0)} of ${fmt.value.num(t, 0)}`, to: on("steps") });
@@ -350,6 +350,18 @@ const glance = computed<Glance[]>(() => {
   if (d?.activeKcal) out.push({ key: "activeKcal", icon: "flame", label: "Active calories", value: fmt.value.num(d.activeKcal, 0), unit: "kcal", pct: 1, color: NO_TARGET,
     // the Steps tab only exists with steps data, so the Activity today block's rule
     aria: `Active calories today ${fmt.value.num(d.activeKcal, 0)} kcal`, to: avail.data.value?.steps ? on("steps") : "/stats?tab=activities" });
+  // the fast, only with Fasting switched on: the time in the fast running, the time left in the window, or the last fast
+  if (s.value.features.fasting) {
+    const f = fa.running.value, F = fmt.value, st = fastSt.value, last = fa.last.value;
+    const to = f ? `/fasting/${f.id}` : "/fasting", sec = (ms: number) => F.dur(Math.max(0, Math.round(ms / 1000)), true);
+    if (f) { const done = fastReached(f, fastNow.value), v = F.dur(fastSeconds(f, fastNow.value), true);
+      out.push({ key: "fasting", icon: "clock", label: "Fasting now", value: v, pct: fastSeconds(f, fastNow.value) / (f.targetH * 3600), done, aria: `Fasting for ${v}`, to }); }
+    else if (st) { const v = sec(st.until - fastNow.value), label = st.kind === "fast" ? "Left to fast" : "Left to eat";
+      out.push({ key: "fasting", icon: "clock", label, value: v, pct: Math.max(0, (st.until - fastNow.value) / (st.until - st.from)), aria: `${label} ${v}`, to }); }
+    else if (last) { const v = F.dur(fastSeconds(last), true);
+      out.push({ key: "fasting", icon: "clock", label: "Last fast", value: v, pct: fastSeconds(last) / (last.targetH * 3600), done: fastReached(last), aria: `Last fast ${v}`, to }); }
+    else out.push({ key: "fasting", icon: "clock", label: "No fasts yet", value: "-", pct: 0, aria: "No fasts yet", to });
+  }
   // only the rings picked in Edit home (all of them unless some were switched off)
   const shown = new Set(s.value.home.glance);
   return out.filter((x) => shown.has(x.key));
@@ -453,7 +465,13 @@ const GLANCE_ROWS = computed<Record<GlanceRing, { icon: string; t: string; s: st
   sleep: { icon: "moon", t: "Last night", s: `Time asleep, against at least ${sleepRange(age.value)[0]} hours, the target for your age` },
   readiness: { icon: "gauge", t: "Readiness", s: "Today's score out of 100" },
   activeKcal: { icon: "flame", t: "Active calories", s: "Today, in kcal" },
+  fasting: { icon: "clock", t: "Fasting", s: "The time in your fast, or the time left in your window" },
 }));
+// a ring is offered only when its feature is on (Steps for steps, Fasting for the fast)
+const glanceKeys = computed(() => GLANCE_RINGS.filter((k) => (k !== "steps" || s.value.features.steps) && (k !== "fasting" || s.value.features.fasting)));
+// rings to a row, so no row is left with one lonely ring: up to three in a narrow block (four make two and two), up to
+// five in a wide one (six make three and three); each row's rings share its whole width, so the last row is never short
+const perRow = (n: number, wide: boolean) => (wide ? (n <= 5 ? Math.max(n, 1) : n === 7 ? 4 : 3) : n % 3 === 1 ? 2 : Math.min(Math.max(n, 1), 3));
 const setGlance = (k: GlanceRing, on: boolean) =>
   saveSettings({ home: { glance: GLANCE_RINGS.filter((x) => (x === k ? on : s.value.home.glance.includes(x))) } }, { quiet: true });
 
@@ -786,10 +804,10 @@ await loaded(home, ach, avail, hDay, ready, nightsQ, dailyQ, todayCal);
           </template>
         </div>
 
-        <!-- today at a glance: a ring per picked number, each opening the Stats tab that shows it in full; five to a row, or three and two -->
+        <!-- today at a glance: a ring per picked number, each opening the Stats tab that shows it in full; every row shares the full width, whatever the count -->
         <div v-else-if="id === 'quickStats'" class="card hb wkc sz-m" :data-solo="solo.has(id) || undefined">
           <div class="ch"><span class="bi"><Icon name="eye" :size="15" /></span><span class="t grow">Today at a glance</span></div>
-          <div class="glance">
+          <div class="glance" :style="{ '--per': perRow(glance.length, false), '--per-wide': perRow(glance.length, true) }">
             <div v-for="x in glance" :key="x.key" class="gl click" :aria-label="x.aria" :title="x.aria" v-bind="link(x.to)">
               <span class="glr"><Ring :pct="x.pct" :size="52" :color="x.color" /><Icon :name="x.icon" :size="18" class="gli" :class="{ done: x.done }" /></span>
               <span class="glv">{{ x.value }} <small v-if="x.unit">{{ x.unit }}</small></span>
@@ -828,7 +846,7 @@ await loaded(home, ach, avail, hDay, ready, nightsQ, dailyQ, todayCal);
       :items="listed.map((x) => ({ id: x.id, title: META[x.id]!.name, sub: x.on ? undefined : 'Off', off: !x.on }))" @move="moveBlock" @close="reorderOpen = false" />
     <Sheet v-if="glanceOpen" title="Today at a glance" @close="glanceOpen = false">
       <p class="tiny hgap">Choose the rings this block shows. Each one appears once its reading is in.</p>
-      <label v-for="k in GLANCE_RINGS" :key="k" class="tgl">
+      <label v-for="k in glanceKeys" :key="k" class="tgl">
         <Icon :name="GLANCE_ROWS[k].icon" :size="18" class="gsi" />
         <div class="grow"><div class="t">{{ GLANCE_ROWS[k].t }}</div><div class="s">{{ GLANCE_ROWS[k].s }}</div></div>
         <span class="tg"><input type="checkbox" :checked="s.home.glance.includes(k)" @change="setGlance(k, ($event.target as HTMLInputElement).checked)" /></span>
@@ -890,15 +908,16 @@ html.phone .hgrid .sz-m { grid-column: 1 / -1; }
 .hero :deep(.big small), .hero .tiny { color: color-mix(in srgb, var(--onc) 75%, transparent); }
 
 /* the stat tiles of this week and the last workout are the shared .wkc/.wstats ones (app.css) */
-/* today at a glance: equal columns of a ring with its icon inside, the value under it and its name under that. Three to a
-   row in a narrow block (the phone: three and two, the last row centred), five in a wider one (a computer's half row).
+/* today at a glance: equal columns of a ring with its icon inside, the value under it and its name under that. A narrow block
+   (the phone) has up to three to a row, four make two and two; a wide one (a computer's half row) up to five. Each row shares the
+   whole width, so a short last row is never left small and centred (--per and --per-wide come from the ring count).
    Names are the stat tiles' size and may take two lines; each keeps room for two, so every column of a row is as tall
    and their rings, values and names line up */
 .glance { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--hg) var(--tdy); }
-.gl { flex: 0 0 calc((100% - 2 * var(--tdy)) / 3); }
-@container (min-width: 440px) { .gl { flex-basis: calc((100% - 4 * var(--tdy)) / 5); } }
+.gl { flex: 1 1 calc((100% - (var(--per) - 1) * var(--tdy)) / var(--per)); max-width: 100%; }
+@container (min-width: 440px) { .gl { flex-basis: calc((100% - (var(--per-wide) - 1) * var(--tdy)) / var(--per-wide)); } }
 .gl { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding-block: var(--tdy); text-align: center; border-radius: var(--r-sm); }
-.gl.click:hover { background: color-mix(in srgb, var(--tx) 3%, transparent); }
+@media (hover: hover) { .gl.click:hover { background: color-mix(in srgb, var(--tx) 3%, transparent); } }
 .glr { position: relative; display: grid; place-items: center; margin-bottom: 4px; }
 /* the icon in the ring turns the accent once its number is reached (the ring's own check would sit on it) */
 .gli { position: absolute; color: var(--tx2); }

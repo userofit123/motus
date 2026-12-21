@@ -147,7 +147,7 @@ export function cleanHomeBlocks(saved: unknown): HomeBlock[] {
 }
 
 /** Today at a glance's rings, in the order the block draws them (M-260); a new account has all of them */
-export const GLANCE_RINGS = ["steps", "restingHr", "sleep", "readiness", "activeKcal"] as const;
+export const GLANCE_RINGS = ["steps", "restingHr", "sleep", "readiness", "activeKcal", "fasting"] as const;
 export type GlanceRing = (typeof GLANCE_RINGS)[number];
 /** The rings picked for Today at a glance made safe (they sync from any device): unknown keys and repeats dropped, kept in
  *  the block's order. Nothing saved means all of them; an empty list stays empty (every ring switched off on purpose). */
