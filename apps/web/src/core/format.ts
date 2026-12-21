@@ -196,3 +196,8 @@ export function setLabel(sets: SetLike[], j: number, sides = false) {
   let n = 1; while (sets[j - n]?.kind === "drop") n++;
   return `D${n}`;
 }
+
+/** The badge word for a set's record kind (the workout page and the running workout say the same): which record it is,
+ * since "PR" alone doesn't say, e.g. 32 kg x 8 after 48 kg x 6 is the most reps at 32 kg or more ("Rep PR"). */
+export const prName = (p: string, tracking?: string) => p === "e1rm" ? "1RM PR" : p === "weight" ? (tracking === "assisted" ? "Least help" : "Heaviest") : p === "reps" ? "Rep PR" : p === "volume" ? "Volume PR" : "PR";
+export const prBadge = (ps: string[], tracking?: string) => (ps.length > 1 ? `${ps.length} PRs` : prName(ps[0] ?? "", tracking));

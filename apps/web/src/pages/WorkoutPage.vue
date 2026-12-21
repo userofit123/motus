@@ -11,7 +11,7 @@ import { useWorkoutQuery, useSettings, loaded } from "../api/queries";
 import { api, mediaUrl } from "../api/client";
 import { invalidate } from "../api/live";
 import { joinRest } from "../core/plannedRest";
-import { useFmt, unitOf, localYmd, setLabel, sideJoinCls } from "../core/format";
+import { useFmt, unitOf, localYmd, setLabel, sideJoinCls, prName } from "../core/format";
 import { exerciseSheet, noteSheet } from "../core/ui";
 import { confirm, prompt } from "../core/ask";
 import { shareWorkoutImage } from "../core/shareImage";
@@ -79,7 +79,6 @@ const exHr = (weId: string) => { const h = peaks.value.get(weId) ?? (w.value?.ex
   return h?.avgHr ? ` · ${Math.round(h.avgHr)} bpm${h.maxHr ? ` · up to ${Math.round(h.maxHr)} bpm` : ""}` : ""; };
 // a set's records: one kind keeps its own word; two or more become one "3 PRs" badge, as the workout's exercise list
 // counts them, so the set's value never gets squeezed onto several lines on a phone (the kinds stay in the tooltip)
-const prName = (p: string, tracking?: string) => p === "e1rm" ? "1RM PR" : p === "weight" ? (tracking === "assisted" ? "Least help" : "Heaviest") : p === "reps" ? "Rep PR" : p === "volume" ? "Volume PR" : "PR";
 const prWord = (p: string, tracking?: string) => p === "e1rm" ? "best estimated 1RM" : p === "weight" ? (tracking === "assisted" ? "least help" : "heaviest weight") : p === "reps" ? "most reps" : p === "volume" ? "most volume" : "record";
 const prNames = (ps: string[], tracking?: string) => `${ps.length} records: ${ps.map((p) => prWord(p, tracking)).join(", ")}`;
 const delta = (a: number | null | undefined, b: number | null | undefined) => (a == null || b == null || !b ? null : a - b);
