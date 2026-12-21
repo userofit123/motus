@@ -7,7 +7,8 @@ import { useRouter } from "vue-router";
 import { goBack } from "../core/leave";
 import { clock, nextSet, muscleName, workoutSoFar, restAfterSet, restDefaultsOf, isStretch, type Reminder } from "@motus/shared";
 import { useWorkout, endWorkout } from "./useWorkout";
-import { elapsed, finishRest } from "./runtime";
+import { unitOf } from "../core/format";
+import { elapsed, finishRest, now } from "./runtime";
 import { keepAwake } from "./native";
 import { isPhone } from "../core/device";
 import { confirm, prompt } from "../core/ask";
@@ -16,7 +17,7 @@ import { invalidate, reloadQueued } from "../api/live";
 import { waiting, send } from "../api/outbox";
 import { toastError } from "../core/toast";
 import Icon from "../components/Icon.vue";
-import Menu from "../components/Menu.vue";
+import Menu, { type MenuItem } from "../components/Menu.vue";
 import Sheet from "../components/Sheet.vue";
 import ReorderSheet from "../components/ReorderSheet.vue";
 import NoteItem from "../components/NoteItem.vue";
@@ -83,6 +84,10 @@ const remainingS = computed(() => {
   for (const e of w.value?.exercises ?? []) if (e.status !== "skipped") e.sets.forEach((s, i) => { if (!s.done) t += (s.durationS ?? (s.reps ?? 8) * 3 + 10) + W.restFor(e, i).secs; });
   return t;
 });
+// the header's Left and Done: the time left in whole minutes and the clock time it ends around ("17:27", or "5:27" with
+// "PM" set small, as a unit). None when no set is left to do (nothing planned, or all done): the columns go
+const leftMin = computed(() => (remainingS.value > 0 ? Math.max(1, Math.round(remainingS.value / 60)) : 0));
+const doneAround = computed(() => unitOf(fmt.value.time(new Date(now.value + remainingS.value * 1000).toISOString())));
 const paused = computed(() => !!w.value?.pauseStartedAt);
 // how far along: one segment per exercise, as long as its sets, filled by the sets done
 // under the exercise: every note written in this workout (pinned or not), and the routine's pinned ones when reminders
@@ -161,12 +166,15 @@ const hrOld = computed(() => !!hrNewest.value && !hrNewest.value.fresh);
 const topLabel = computed(() => {
   const x = w.value; if (!x) return "";
   const h = hrNewest.value;
-  return `${x.name}: ${done.value} of ${total.value} sets, ${clock(elapsed(x))} so far` + (paused.value ? ", paused" : "")
+  return `${x.name}: ${clock(elapsed(x))} so far` + (paused.value ? ", paused" : "")
+    + (leftMin.value ? `, about ${leftMin.value} min left, done around ${doneAround.value.value} ${doneAround.value.unit}`.trimEnd() : "")
+    + `, ${done.value} of ${total.value} sets`
     + (h ? `, heart rate ${h.bpm} bpm` + (h.fresh ? "" : `, measured ${h.ago}`) : "")
     + (waiting.value.length ? `, ${waiting.value.length} waiting to sync` : "") + ". Open the summary";
 });
-// in groups: its exercises, notes and reminders, its settings, then Cancel on its own
-const menu = computed(() => [
+// in groups: its exercises, notes and reminders, its settings, then the two ways to end it: Finish early (the same
+// finish sheet as Finish workout at the end) and Cancel
+const menu = computed((): MenuItem[] => [
   { label: "Add exercise", icon: "plus", run: () => (adding.value = true) },
   { label: "Reorder exercises", icon: "routines", run: () => (listOpen.value = true), hidden: !isPhone.value },
   // the routine's plan over the workout, so checking it doesn't mean minimising (M-314)
@@ -175,7 +183,8 @@ const menu = computed(() => [
   { label: "Remind me next time (routine)", icon: "bell", run: () => (reminderSheet.value = { targetType: "routine", targetId: w.value!.routineId!, label: w.value!.name, workoutId: w.value!.id }), hidden: !w.value?.routineId },
   { label: "Workout settings", sep: true, icon: "settings", run: () => (settingsOpen.value = true) },
   { label: "Rename", icon: "edit", run: rename },
-  { label: "Cancel workout", hint: "End it without saving anything", icon: "trash", danger: true, sep: true, run: discard },
+  { label: "Finish early", hint: "End it now and save the sets you've done", icon: "check", sep: true, run: () => (finishing.value = true) },
+  { label: "Cancel workout", hint: "End it without saving anything", icon: "trash", danger: true, run: discard },
 ]);
 </script>
 
@@ -183,14 +192,20 @@ const menu = computed(() => [
   <div v-if="w" class="page wide aw" :class="{ phone: isPhone }" @touchstart.passive="isPhone && ts($event)" @touchend.passive="isPhone && te($event)">
     <div class="aw-top">
       <button class="ib sm plain" aria-label="Minimise" @click="goBack(router, '/')"><Icon name="down" /></button>
-      <div class="grow" style="min-width:0;cursor:pointer" role="button" tabindex="0" :aria-label="topLabel" @click="go(w.exercises.length)" @keydown.enter="go(w.exercises.length)">
-        <div class="aw-name"><span class="aw-sets">{{ done }} of {{ total }} sets</span><span class="sep">·</span><span class="ellipsis">{{ w.name }}</span></div>
-        <div class="aw-clock"><b :class="{ paused }">{{ clock(elapsed(w)) }}</b><span v-if="paused" class="aw-paused">Paused</span><span v-if="hrNewest" class="aw-hrnow" :class="{ old: hrOld }"><span :class="{ 'hr-old': hrOld }">{{ hrNewest?.bpm }} bpm</span><small v-if="hrOld">{{ hrNewest?.ago }}</small></span><span v-if="waiting.length">{{ waiting.length }} waiting to sync</span></div>
-      </div>
+      <div class="aw-name grow" @click="go(w.exercises.length)"><span class="ellipsis">{{ w.name }}</span><span v-if="waiting.length" class="aw-sync">{{ waiting.length }} waiting to sync</span></div>
       <Menu :items="menu" align="start" />
-      <button class="btn" :class="{ o: done === 0 }" @click="finishing = true">Finish</button>
     </div>
-    <div v-if="!isPhone" class="aw-prog" aria-hidden="true"><span v-for="g in segs" :key="g.id" :style="{ flexGrow: g.n }"><i :style="{ width: (g.done / g.n) * 100 + '%' }" /></span></div>
+    <!-- one even row: the time so far, then (while sets are left) the time left and when it ends, the sets, the heart rate -->
+    <div class="wstats caps aw-stats" role="button" tabindex="0" :aria-label="topLabel" @click="go(w.exercises.length)" @keydown.enter="go(w.exercises.length)">
+      <div class="ws"><span class="wlb" :class="{ 'aw-paused': paused }">{{ paused ? "Paused" : "So far" }}</span><span class="wv" :class="{ 'aw-paused': paused }">{{ clock(elapsed(w)) }}</span></div>
+      <template v-if="leftMin">
+        <div class="ws"><span class="wlb">Left</span><span class="wv">{{ leftMin }}<small>min</small></span></div>
+        <div class="ws"><span class="wlb">Done</span><span class="wv">{{ doneAround.value }}<small v-if="doneAround.unit">{{ doneAround.unit }}</small></span></div>
+      </template>
+      <div class="ws"><span class="wlb">Sets</span><span class="wv">{{ done }}<small class="aw-of">/{{ total }}</small></span></div>
+      <div v-if="hrNewest" class="ws" :title="hrOld ? `Measured ${hrNewest.ago}` : undefined"><span class="wlb">Heart</span><span class="wv" :class="{ 'hr-old': hrOld }">{{ hrNewest.bpm }}<small>bpm</small></span></div>
+    </div>
+    <div class="aw-prog" aria-hidden="true"><span v-for="g in segs" :key="g.id" :style="{ flexGrow: g.n }"><i :style="{ width: (g.done / g.n) * 100 + '%' }" /></span></div>
     <div v-if="W.prefs.value.showReminders && w.reminders?.length" class="nlist aw-rem"><ReminderItem v-for="m in w.reminders" :key="m.id" :reminder="m" live :workout-id="w.id" @gone="w.reminders = w.reminders.filter((x: Reminder) => x.id !== m.id)" /></div>
 
 
@@ -279,35 +294,26 @@ const menu = computed(() => [
 <style scoped>
 /* room under the page for the action bar, however tall it is right now (it grows and shrinks with what it shows) */
 .aw.phone { padding-bottom: calc(var(--dockh, 330px) + var(--spg)); }
-/* the sets count sits by the name, not the clock, so the header is one row at any width, count and length of workout:
-   the name shortens with "…", the count never does. The name comes last: a shortened text keeps a sliver of space
-   after its "…", which before the dot would space it unevenly */
-.aw-name { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 13px; font-weight: 600; color: var(--tx2); cursor: pointer; }
+/* the header row: Minimise, the name (shortened with "…", whatever is waiting to sync after it, never cut), the menu */
+.aw-name { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 15px; font-weight: 600; color: var(--tx); cursor: pointer; }
 .aw-name .ellipsis { min-width: 0; }
-.aw-name .sep, .aw-sets { flex: none; font-weight: 400; }
-/* one line: the clock comes first and always shows; what follows ("Paused", heart rate, waiting to sync) shows whole or
-   not at all: an item with no room wraps to a second line that the line's height hides, never a cut word. Paused
-   shows on the clock itself too (its colour), so a long paused workout on a phone still says so */
-.aw-clock { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; height: calc(26px * 1.1); overflow: hidden; white-space: nowrap; font-size: 12.5px; color: var(--tx2); }
-.aw-clock > * { flex: none; }
-/* Finish is outlined until the first set and filled after: the filled one keeps the outline's 1px edge (unseen), so
-   the button never changes width and the header around it stays put */
-.aw-top > .btn:not(.o) { border: 1px solid transparent; }
-.aw-clock b { font-size: 26px; font-weight: 600; letter-spacing: -.8px; color: var(--tx); font-variant-numeric: tabular-nums; line-height: 1.1; }
-.aw-paused, .aw-clock b.paused { color: var(--acc); }
-.aw-paused { font-weight: 600; }
-/* a heart rate over 10 minutes old: muted (.hr-old) with its age under it, small, as the bar at the bottom puts
-   "Elapsed" under its clock. "78 bpm · 25 min ago" on one line leaves no room for it beside the clock on a phone, and
-   this row hides what doesn't fit; stacked it is no wider than "25 min ago". The block is centred in the row, like
-   the minimised bar's .mb-clock (value over label), so both lines sit within the clock's height; the row's overflow
-   only clips the line box, not the glyphs, so the "g" of "ago" is not cut */
-.aw-hrnow.old { display: flex; flex-direction: column; line-height: 1; align-self: center; }
-.aw-hrnow small { font-size: 11px; }
-/* fresh, the number in the main text colour, one step above the row's grey; old, it steps down to the row's grey (.hr-old) */
-.aw-hrnow > span:not(.hr-old) { color: var(--tx); }
-/* -4px pulls the bar up under the header's --hg gap (optical); the gap below is a block gap */
-.aw-prog { display: flex; gap: 3px; margin: -4px 0 var(--spg); }
-.aw-prog span { flex-basis: 0; height: 5px; border-radius: 5px; background: var(--s2); overflow: hidden; }
+.aw-sync { flex: none; font-size: var(--fs-sm); font-weight: 400; color: var(--tx2); }
+/* the strip under it (.wstats.caps, its values in tabular numbers so the clock never shifts as it ticks) opens the Summary */
+.aw-stats { cursor: pointer; }
+/* a computer's width spread five values a long way apart: there each tile is as wide as its value, a block gap either
+   side of the line between them, still one even rhythm, and the progress line runs the full width under them */
+.aw:not(.phone) .aw-stats { grid-auto-columns: max-content; }
+.aw:not(.phone) .aw-stats .ws:not(:last-child) { padding-inline-end: var(--spg); }
+.aw:not(.phone) .aw-stats .ws + .ws { padding-inline-start: var(--spg); }
+/* paused: the clock and its label in the accent, the label saying so */
+.aw-stats .ws .aw-paused { color: var(--acc); }
+/* the sets' "/33" sits right against the count, the other units a little apart */
+.aw-stats .wv small.aw-of { margin-inline-start: 0; }
+/* how far along: one segment per exercise, as long as its sets, filled by the sets done; a thin line under the strip.
+   On a phone the tabs' own top padding (--awtab) adds to the gap below it */
+.aw-prog { display: flex; gap: 3px; margin: var(--hg) 0 var(--spg); }
+.aw.phone .aw-prog { margin-bottom: var(--hg); }
+.aw-prog span { flex-basis: 0; height: 3px; border-radius: 3px; background: var(--s2); overflow: hidden; }
 .aw-prog i { display: block; height: 100%; background: var(--acc); border-radius: inherit; transition: width .3s var(--ease); }
 /* the routine's reminders between the header and the exercises: a block gap below. On a phone the header's --hg gap
    grows to --spg above, and below the tabs' own top padding (--awtab, inside their bar) counts towards it, so the

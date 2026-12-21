@@ -156,6 +156,16 @@ hr.sep { border: 0; border-top: 1px solid var(--ol); margin: 14px 0; }
 .wstats .wv small { font-size: var(--fs); font-weight: 500; color: var(--tx2); letter-spacing: 0; }
 /* the line keeps its height when there is no change to show, so the tiles stay level */
 .wstats .wd { font-size: var(--fs-sm); line-height: 1.4; min-height: 1.4em; color: var(--tx2); font-variant-numeric: tabular-nums; }
+/* caps: a compact strip of tiles (the active workout's header): the small-caps column heading over a value at reading
+   size, the unit set small, on one line. Narrower gaps than the stat tiles' so five fit a small phone: a gap after
+   each line, a smaller one before it, so a long value never touches the line. The tiles share the width evenly; one whose value needs more ("1:15:12", "5:48 PM" on a small phone) takes
+   it from the others instead of wrapping its unit under the number */
+.wstats.caps { column-gap: 0; grid-auto-columns: minmax(auto, 1fr); }
+.wstats.caps .ws { row-gap: 0; min-width: auto; }
+.wstats.caps .ws:not(:last-child) { padding-inline-end: var(--tdy); }
+.wstats.caps .wlb { line-height: 13px; white-space: nowrap; }
+.wstats.caps .wv { flex-wrap: nowrap; font-size: 15px; font-weight: 600; line-height: 18px; column-gap: 0; }
+.wstats.caps .wv small { font-size: var(--fs-sm); margin-inline-start: 3px; }
 @container (max-width: 460px) {
   /* two rows of two: the row gap is one and a half block paddings, a little less space than before */
   .wstats.n4 { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: calc(1.5 * var(--cpy)); }
@@ -510,7 +520,10 @@ html.phone { --tabh: 64px; }
 /* ---------- sets table (pre-start, workout, detail) ---------- */
 /* rows apart from each other, each a rounded strip (the tint of a done or current set goes on its cells) */
 .sets { width: 100%; border-collapse: separate; border-spacing: 0 5px; margin-block: -5px; font-variant-numeric: tabular-nums; }
-.sets th { font-size: 11px; font-weight: 600; color: var(--tx2); text-transform: uppercase; letter-spacing: .6px; text-align: center; padding: 4px 4px 8px; }
+/* the small-caps heading over a column of values: the sets table's, a routine's planned sets (.shead), the calendar's
+   weekdays (.cal .dh) and the active workout's header strip (.wstats.caps) share it */
+.sets th, .shead, .cal .dh, .wstats.caps .wlb { font-size: 11px; font-weight: 600; color: var(--tx2); text-transform: uppercase; letter-spacing: .6px; }
+.sets th { text-align: center; padding: 4px 4px 8px; }
 .sets th:first-child, .sets td:first-child { text-align: start; width: 38px; padding-inline-start: 8px; }
 .sets td { padding: var(--tdy) 4px; text-align: center; }
 .sets td:last-child, .sets th:last-child { padding-inline-end: 6px; }
@@ -529,7 +542,7 @@ html.phone { --tabh: 64px; }
 .ovn { width: 26px; height: 26px; border-radius: 8px; background: var(--s2); display: grid; place-items: center; font-size: 12.5px; font-weight: 600; color: var(--tx2); flex: none; }
 /* a routine's planned sets, one grid row per set: the editor (inputs) and the routine's page (values) share it */
 .setgrid { display: grid; align-items: center; gap: 6px; padding: calc(var(--tdy) / 2) 0; }
-.shead { font-size: 11px; font-weight: 600; color: var(--tx2); text-transform: uppercase; letter-spacing: .6px; text-align: center; padding-bottom: 6px; }
+.shead { text-align: center; padding-bottom: 6px; }
 .shead > span:first-child { text-align: start; }
 /* "kg / side": the weight one side moves, quieter than the unit itself (routine editor, routine page, workout) */
 .thside { display: block; font-size: 10px; font-weight: 400; text-transform: none; letter-spacing: 0; line-height: 1.1; }
@@ -687,7 +700,7 @@ button.sect-h.go { width: 100%; padding: 0; border: 0; background: none; font: i
 /* the calendar stacks its own layers: day surfaces (::before) at the bottom, the sliding selection (.calsel) over them and
    under each day's number and entries, so the selection can glide across the month while the text stays on top */
 .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; position: relative; isolation: isolate; }
-.cal .dh { font-size: 11px; font-weight: 600; color: var(--tx2); text-transform: uppercase; letter-spacing: .6px; padding: 0 6px 4px; }
+.cal .dh { padding: 0 6px 4px; }
 /* the day's border lives on its surface (::before) with a transparent stand-in on the box so the layout stays; greyed-out
    days dim only their surface and contents, not the whole box, because opacity on the box would make it its own layer and
    the sliding highlight would pass under it (dim) and its surface would cover its own border */

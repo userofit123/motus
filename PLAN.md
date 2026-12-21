@@ -609,7 +609,8 @@ of the sheet.
   ring with **−15 · −30 / +15 · +30**, tap the number to type an exact time, **Pause**, **Skip**.
   It also shows "Next: set 3 · 80 kg × 8".
 - **Notes button** (always visible floating chip): a sheet with three targets (§8.9).
-- **Finish** button appears in the top bar once ≥1 set is done; finishing with unticked sets asks
+- **Finish workout** in the action bar once the last exercise is done; before that, **Finish early** in the
+  workout's menu opens the same finish sheet. Finishing with unticked sets asks
   "Mark remaining as skipped / Finish anyway / Keep going".
 
 #### 8.5.2 Desktop (three panes)
