@@ -2,6 +2,14 @@
 
 The top entry's version is the one the release workflow publishes. Add a new `## [x.y.z]` section to release.
 
+## [0.1.60] - 2026-12-22
+
+- A record set in a running workout now says which record it is: Rep PR, Heaviest, 1RM PR or Volume PR.
+- The arrow in Next time compares with what you lifted.
+- Today at a glance: rows fill evenly, and there is a new Fasting ring.
+- Nine more score rings you can pick in Choose rings: Sleep score, Activity score, Strength score, Workouts this week, Training load, HRV, Blood oxygen, Mood and Water. Steps shows only when enabled.
+- The top of a running workout is one tidy row: so far, left, done, sets and heart rate. Finish moved into the menu as "Finish early".
+
 ## [0.1.59] - 2026-12-20
 
 - You can cancel or postpone a scheduled fast, and choose whether it keeps its length or its end time.
