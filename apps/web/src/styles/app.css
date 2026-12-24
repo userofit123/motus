@@ -638,7 +638,9 @@ button.sect-h.go { width: 100%; padding: 0; border: 0; background: none; font: i
    its number filled with the accent. A row can't carry a rounded border, so each cell draws its part of the ring with
    inset shadows: top and bottom on every cell, the rounded ends on the first and last (two offset shadows follow the radius) */
 @media (prefers-reduced-motion: no-preference) { .aw-ex .sets td { transition: background .2s, box-shadow .2s; } }
-.sets tr.now td { background: color-mix(in srgb, var(--acc) 11%, transparent); box-shadow: inset 0 1px var(--acc), inset 0 -1px var(--acc); }
+/* the ring of the set to do now, drawn cell by cell. The spread puts each cell's cut-out past its left and right edges: with
+   edges on top of each other a moving row (the swipe) showed a faint upright line between cells */
+.sets tr.now td { background: color-mix(in srgb, var(--acc) 11%, transparent); box-shadow: inset 0 2px 0 -1px var(--acc), inset 0 -2px 0 -1px var(--acc); }
 .sets tr.now td:first-child { box-shadow: inset 1px 1px var(--acc), inset 1px -1px var(--acc); }
 .sets tr.now td:last-child { box-shadow: inset -1px 1px var(--acc), inset -1px -1px var(--acc); }
 /* a left/right bar into or out of the ringed row stops at the ring, so a done side's green bar doesn't notch it */
