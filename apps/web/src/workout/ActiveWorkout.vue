@@ -200,7 +200,7 @@ const menu = computed((): MenuItem[] => [
       <div class="ws"><span class="wlb" :class="{ 'aw-paused': paused }">{{ paused ? "Paused" : "So far" }}</span><span class="wv" :class="{ 'aw-paused': paused }">{{ clock(elapsed(w)) }}</span></div>
       <template v-if="leftMin">
         <div class="ws"><span class="wlb">Left</span><span class="wv">{{ leftMin }}<small>min</small></span></div>
-        <div class="ws"><span class="wlb">Done</span><span class="wv">{{ doneAround.value }}<small v-if="doneAround.unit">{{ doneAround.unit }}</small></span></div>
+        <div class="ws"><span class="wlb">Done at</span><span class="wv">{{ doneAround.value }}<small v-if="doneAround.unit">{{ doneAround.unit }}</small></span></div>
       </template>
       <div class="ws"><span class="wlb">Sets</span><span class="wv">{{ done }}<small class="aw-of">/{{ total }}</small></span></div>
       <div v-if="hrNewest" class="ws" :title="hrOld ? `Measured ${hrNewest.ago}` : undefined"><span class="wlb">Heart</span><span class="wv" :class="{ 'hr-old': hrOld }">{{ hrNewest.bpm }}<small>bpm</small></span></div>
