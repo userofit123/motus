@@ -2,6 +2,11 @@
 
 The top entry's version is the one the release workflow publishes. Add a new `## [x.y.z]` section to release.
 
+## [0.1.61] - 2026-12-25
+
+- The top of a running workout now says "Done at" above the time you'll finish.
+- Swiping between exercises no longer shows thin lines inside the current set.
+
 ## [0.1.60] - 2026-12-22
 
 - A record set in a running workout now says which record it is: Rep PR, Heaviest, 1RM PR or Volume PR.
