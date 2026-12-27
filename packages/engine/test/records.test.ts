@@ -399,3 +399,26 @@ describe("one meaning of sets and records on every screen", () => {
     NOW = new Date("2026-10-05T10:00:00Z");
   });
 });
+
+describe("record details", () => {
+  const set = (id: string, weightKg: number | null, reps: number | null) => ({ id, kind: "normal", done: true, weightKg, reps, durationS: null, distanceM: null });
+  const check = (tracking: string, prev: ReturnType<typeof set>[], s: ReturnType<typeof set>) => {
+    const out = new Map<string, string[]>(), detail = new Map<string, any>();
+    flagRecords(tracking, prev, [s], out, detail);
+    return detail.get(s.id);
+  };
+  it("gives each record's new value and the best it beat", () => {
+    expect(check("weight_reps", [set("a", 15, 8)], set("b", 20, 6))).toEqual([
+      { kind: "weight", value: 20, was: 15 }, { kind: "e1rm", value: 24, was: expect.closeTo(19, 5) },
+    ]);
+  });
+  it("says at what weight most reps are counted, and null when nothing earlier had a value", () => {
+    expect(check("weight_reps", [set("a", 48, 6)], set("b", 32, 8))).toEqual([{ kind: "reps", value: 8, was: 6, atKg: 32 }]);
+    expect(check("weight_reps", [set("a", null, 8)], set("b", 10, 5))).toEqual([
+      { kind: "weight", value: 10, was: null }, { kind: "e1rm", value: expect.any(Number), was: null }, { kind: "volume", value: 50, was: null },
+    ]);
+  });
+  it("keeps the earlier least help of an assisted exercise", () => {
+    expect(check("assisted", [set("a", 20, 8)], set("b", 15, 8))).toEqual([{ kind: "weight", value: 15, was: 20 }]);
+  });
+});

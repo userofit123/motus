@@ -589,7 +589,17 @@ html.phone .sets.v3 :is(.prev, .prevh) { display: none; }
 .sets .prevh { white-space: nowrap; }
 /* its PR badge moves under the reps (or distance) box instead, like Previous's */
 .sets .v3pr { display: none; }
-html.phone .sets.v3 .v3pr { display: block; }
+/* with Last time switched off there is no Previous column to carry it, so it sits under the reps box on every screen.
+   It is out of the flow, so the boxes stay in line with the tick: every cell of its row makes the room below. */
+html.phone .sets.v3 .v3pr, .sets.noprev .v3pr { display: block; position: absolute; bottom: 5px; left: 50%; translate: -50% 0; margin: 0; line-height: 14px; }
+.sets td:has(> .v3pr) { position: relative; }
+html.phone .sets.v3 tr:has(.v3pr) > td, .sets.noprev tr:has(.v3pr) > td { padding-bottom: 25px; }
+/* there the set number sits 10px above the cell's middle, and a left and right bar starts and ends at it */
+html.phone .sets.v3 tr:has(.v3pr) > td.sj-a::after, .sets.noprev tr:has(.v3pr) > td.sj-a::after { top: calc(50% - 10px + var(--sj-h) / 2); }
+html.phone .sets.v3 tr:has(.v3pr) > td.sj-b::before, .sets.noprev tr:has(.v3pr) > td.sj-b::before { bottom: calc(50% + 10px + var(--sj-h) / 2); }
+/* the set menu's cell has no padding of its own; in that row it takes the others', so it stays level with the boxes */
+.sets td.mcell { padding-block: 0; }
+html.phone .sets.v3 tr:has(.v3pr) > td.mcell, .sets.noprev tr:has(.v3pr) > td.mcell { padding-top: var(--tdy); }
 /* RPE is at most "9.5": narrow, so a phone's kg box keeps room for "102.5" with RPE on */
 .sets .rpecell .vin { max-width: 56px; }
 html.phone .sets .rpecell .vin { max-width: 36px; }

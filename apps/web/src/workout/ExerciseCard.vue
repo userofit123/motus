@@ -3,8 +3,9 @@
 // (Previous · kg · Reps · ✓). The routine's numbers are already filled in (last time's in an empty workout); tap Previous to copy it, tick to log the set.
 import { computed, ref, watch, nextTick, onBeforeUnmount } from "vue";
 import { exerciseComplete, nextSet, usesWeight, usesReps, usesDuration, usesDistance, toM, fromM, parseQuick, warmups, muscleName, sideJoins, restDefaultsOf, refitSet, keepsWeight, progresses, progressionOf, progressionDefaultsOf, type Tracking, type WorkoutExercise, type WorkoutSet } from "@motus/shared";
+import RecordBadge from "../components/RecordBadge.vue";
 import { joinRest } from "../core/plannedRest";
-import { SET_KINDS, setNo as setNoOf, sideJoinCls, prBadge } from "../core/format";
+import { SET_KINDS, setNo as setNoOf, sideJoinCls } from "../core/format";
 import { useWorkout, exerciseNoteSheet } from "./useWorkout";
 import { mediaUrl, api } from "../api/client";
 import { exerciseSheet, noteSheet, reminderSheet } from "../core/ui";
@@ -223,24 +224,25 @@ const nowId = computed(() => (W.state.active === props.index ? nextSet(visibleSe
       <ReminderItem v-for="r in e.reminders" :key="r.id" :reminder="r" @gone="e.reminders = e.reminders?.filter((x) => x.id !== r.id)" live :workout-id="W.state.w?.id" />
     </div>
 
-    <table class="sets" :class="{ v3: three }">
+    <table class="sets" :class="{ v3: three, noprev: !prefs.showPrevious }">
       <thead><tr><th>Set</th><th v-if="prefs.showPrevious" class="prevh">Last time</th><th v-if="showW">{{ fmt.wu }}<span v-if="perSide" class="thside"> / side</span></th><th v-if="showW && showR" class="sx" /><th v-if="showR">Reps</th><th v-if="showD">Time</th><th v-if="showDist">{{ fmt.du }}</th><th v-if="feat.rpe">RPE</th><th style="width:44px" /></tr></thead>
       <tbody>
         <tr v-for="s in visibleSets" :key="s.id" :class="{ done: s.done, drop: s.kind === 'drop', now: s.id === nowId && e.status !== 'skipped' }" :aria-current="s.id === nowId && e.status !== 'skipped' ? 'step' : undefined">
           <td :class="joinCls(s)"><button class="sk" :class="{ w: s.kind === 'warmup', d: s.kind === 'drop', f: s.kind === 'failure' }" @click.stop>{{ kindShort(s) }}</button></td>
-          <td v-if="prefs.showPrevious" class="prev" @click="copyPrev(s)">{{ prevText(s) }}<span v-if="s.pr?.length" class="pr pvx">{{ prBadge(s.pr, tr) }}</span><span v-else-if="beat(s)" class="pos tiny pvx">{{ beat(s) }}</span></td>
+          <td v-if="prefs.showPrevious" class="prev" @click="copyPrev(s)">{{ prevText(s) }}<RecordBadge v-if="s.pr?.length" :e="e" :set="s" class="pvx" /><span v-else-if="beat(s)" class="pos tiny pvx">{{ beat(s) }}</span></td>
           <td v-if="showW"><input class="vin" :class="{ pre: s.prefilled && !s.done }" inputmode="decimal" :value="wIn(s.weightKg)" placeholder="-" @change="W.editSet(s, { weightKg: num(($event.target as HTMLInputElement).value) == null ? null : fmt.toKg(num(($event.target as HTMLInputElement).value)!) })" @focus="($event.target as HTMLInputElement).select()" /></td>
           <td v-if="showW && showR" class="sx" aria-hidden="true">×</td>
-          <td v-if="showR" class="rcell"><input class="vin" :class="{ pre: s.prefilled && !s.done }" inputmode="numeric" :value="s.reps ?? ''" :placeholder="s.targetReps != null ? String(s.targetReps) : '-'" @change="W.editSet(s, { reps: num(($event.target as HTMLInputElement).value) })" @focus="($event.target as HTMLInputElement).select()" /><span v-if="three && s.pr?.length" class="pr pvx v3pr">{{ prBadge(s.pr, tr) }}</span></td>
+          <td v-if="showR" class="rcell"><input class="vin" :class="{ pre: s.prefilled && !s.done }" inputmode="numeric" :value="s.reps ?? ''" :placeholder="s.targetReps != null ? String(s.targetReps) : '-'" @change="W.editSet(s, { reps: num(($event.target as HTMLInputElement).value) })" @focus="($event.target as HTMLInputElement).select()" /><RecordBadge v-if="(three || !prefs.showPrevious) && s.pr?.length" :e="e" :set="s" class="pvx v3pr" /></td>
           <td v-if="showD">
             <button v-if="!s.done && timer?.set !== s && !timedRan.has(s.id)" :disabled="!isActive" class="btn tonal s tbtn" @click="startTimed(s)"><Icon name="play" :size="14" />{{ fmt.clock(s.durationS ?? 30) }}</button>
             <button v-else-if="timer?.set === s" class="btn s tbtn" @click="stopTimed">{{ timer.lead > 0 ? timer.lead : fmt.clock(timer.left) }}</button>
             <input v-else class="vin" inputmode="numeric" :value="s.durationS ?? ''" placeholder="sec" @change="W.editSet(s, { durationS: num(($event.target as HTMLInputElement).value) })" />
+            <RecordBadge v-if="!prefs.showPrevious && !showR && !showDist && s.pr?.length" :e="e" :set="s" class="pvx v3pr" />
           </td>
-          <td v-if="showDist"><input class="vin" inputmode="decimal" :value="s.distanceM != null ? Math.round(fromM(s.distanceM, fmt.du) * 100) / 100 : ''" placeholder="-" @change="W.editSet(s, { distanceM: num(($event.target as HTMLInputElement).value) == null ? null : toM(num(($event.target as HTMLInputElement).value)!, fmt.du) })" /><span v-if="three && !showR && s.pr?.length" class="pr pvx v3pr">{{ prBadge(s.pr, tr) }}</span></td>
+          <td v-if="showDist"><input class="vin" inputmode="decimal" :value="s.distanceM != null ? Math.round(fromM(s.distanceM, fmt.du) * 100) / 100 : ''" placeholder="-" @change="W.editSet(s, { distanceM: num(($event.target as HTMLInputElement).value) == null ? null : toM(num(($event.target as HTMLInputElement).value)!, fmt.du) })" /><RecordBadge v-if="(three || !prefs.showPrevious) && !showR && s.pr?.length" :e="e" :set="s" class="pvx v3pr" /></td>
           <td v-if="feat.rpe" class="rpecell"><input class="vin" inputmode="decimal" :value="s.rpe ?? ''" placeholder="-" @change="W.editSet(s, { rpe: num(($event.target as HTMLInputElement).value) })" /></td>
           <td><button class="tick" :class="{ on: s.done }" :disabled="!isActive" :aria-label="s.done ? 'Undo' : 'Done'" :title="isActive ? undefined : 'Make this the exercise you\'re doing to log it'" @click="W.tick(e, e.sets.indexOf(s))"><Icon v-if="s.done" name="check" :size="20" /></button></td>
-          <td style="width:36px;padding:0"><Menu :items="setMenu(s)" /></td>
+          <td class="mcell" style="width:36px;padding-inline:0"><Menu :items="setMenu(s)" /></td>
         </tr>
       </tbody>
     </table>

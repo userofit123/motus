@@ -11,9 +11,11 @@ import { useWorkoutQuery, useSettings, loaded } from "../api/queries";
 import { api, mediaUrl } from "../api/client";
 import { invalidate } from "../api/live";
 import { joinRest } from "../core/plannedRest";
-import { useFmt, unitOf, localYmd, setLabel, sideJoinCls, prName } from "../core/format";
+import { useFmt, unitOf, localYmd, setLabel, sideJoinCls } from "../core/format";
 import { exerciseSheet, noteSheet } from "../core/ui";
 import { confirm, prompt } from "../core/ask";
+import RecordBadge from "../components/RecordBadge.vue";
+import WorkoutRecords from "../components/WorkoutRecords.vue";
 import { shareWorkoutImage } from "../core/shareImage";
 import { toast, toastError, savedToast } from "../core/toast";
 import { saveFile } from "../core/saveFile";
@@ -77,10 +79,6 @@ const peaks = computed(() => (samples.value.length && fromMs.value != null ? exe
 // session: "128 bpm · up to 141 bpm"; from the samples, else the engine's from the kept series (exercises without ticks)
 const exHr = (weId: string) => { const h = peaks.value.get(weId) ?? (w.value?.exerciseHr ?? []).find((x: any) => x.workoutExerciseId === weId);
   return h?.avgHr ? ` · ${Math.round(h.avgHr)} bpm${h.maxHr ? ` · up to ${Math.round(h.maxHr)} bpm` : ""}` : ""; };
-// a set's records: one kind keeps its own word; two or more become one "3 PRs" badge, as the workout's exercise list
-// counts them, so the set's value never gets squeezed onto several lines on a phone (the kinds stay in the tooltip)
-const prWord = (p: string, tracking?: string) => p === "e1rm" ? "best estimated 1RM" : p === "weight" ? (tracking === "assisted" ? "least help" : "heaviest weight") : p === "reps" ? "most reps" : p === "volume" ? "most volume" : "record";
-const prNames = (ps: string[], tracking?: string) => `${ps.length} records: ${ps.map((p) => prWord(p, tracking)).join(", ")}`;
 const delta = (a: number | null | undefined, b: number | null | undefined) => (a == null || b == null || !b ? null : a - b);
 
 async function save(path: string, body: unknown, method: "put" | "del" | "post" = "put") {
@@ -186,6 +184,8 @@ await loaded(q);
       <div class="card stat"><div class="lbl"><span class="bi"><Icon name="trophy" :size="15" /></span>Records</div><div class="val">{{ rep.totals.records }}<small>{{ rep.totals.records === 1 ? "exercise" : "exercises" }}</small></div><div class="sub">{{ rep.compared ? `Better than last time on ${rep.beat} of ${rep.compared} exercises` : "First time doing these exercises" }}</div></div>
     </div>
 
+    <WorkoutRecords class="spt" :exercises="w.exercises" />
+
     <div v-if="w.notes" class="banner note spt"><Icon name="note" :size="18" class="note-ic" /><div style="white-space:pre-wrap">{{ w.notes }}</div></div>
     <div v-if="w.routineNotes?.some((x: any) => x.workoutId === w.id)" class="aw-notes">
       <NoteItem v-for="n in w.routineNotes.filter((x: any) => x.workoutId === w.id)" :key="n.id" :note="n" :day="w.startedAt" :menu="noteMenu(n, n.targetType === 'routine' ? w.name : 'This workout')" />
@@ -209,7 +209,7 @@ await loaded(q);
                 <template v-if="!editing">
                   <td style="text-align:start;font-weight:500;white-space:nowrap">{{ fmt.set(x, e.exercise?.tracking) }}<span v-if="x.rpe" class="tiny"> @ {{ x.rpe }}</span></td>
                   <td class="tiny" style="text-align:end;white-space:nowrap" :title="x.restPlannedS != null ? `Planned rest ${fmt.clock(x.restPlannedS)}` : undefined">{{ x.restActualS != null && x.restActualS >= 5 ? `Rest ${fmt.clock(x.restActualS)}` : "" }}</td>
-                  <td style="text-align:end"><span v-if="x.pr?.length" class="pr" :role="x.pr.length > 1 ? 'img' : undefined" :title="x.pr.length > 1 ? prNames(x.pr, e.exercise?.tracking) : undefined" :aria-label="x.pr.length > 1 ? prNames(x.pr, e.exercise?.tracking) : undefined">{{ x.pr.length > 1 ? `${x.pr.length} PRs` : prName(x.pr[0], e.exercise?.tracking) }}</span></td>
+                  <td style="text-align:end"><RecordBadge v-if="x.pr?.length" :e="e" :set="x" /></td>
                 </template>
                 <template v-else>
                   <td v-if="usesWeight(e.exercise.tracking)"><input class="vin" inputmode="decimal" :value="x.weightKg != null ? Math.round(fmt.fromKg(x.weightKg) * 100) / 100 : ''" :placeholder="fmt.wu" @change="save(`/workout-sets/${x.id}`, { weightKg: num(($event.target as HTMLInputElement).value) == null ? null : fmt.toKg(num(($event.target as HTMLInputElement).value)!) }).then((ok) => ok && savedToast())" /></td>
@@ -252,8 +252,6 @@ await loaded(q);
 
 <style scoped>
 .lastt { margin-top: var(--tdy); }
-/* the pill sits on the middle of the row with the value and the rest, not on its smaller text's baseline */
-.sets .pr { vertical-align: middle; }
 .done-hi { display: flex; align-items: center; gap: var(--cpx); }
 .done-hi .t { font-weight: 600; font-size: 17px; }
 .done-hi .bi { background: color-mix(in srgb, var(--pos) 16%, transparent); color: var(--pos); }

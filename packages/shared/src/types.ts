@@ -222,6 +222,17 @@ export interface WorkoutSet {
   // the same set last time (for the "Previous" column)
   prev?: { weightKg: number | null; reps: number | null; durationS: number | null; distanceM: number | null } | null;
   pr?: string[];
+  /** per record in `pr`: the new value and the best it beat (kg, reps, seconds or metres, by kind) */
+  prDetail?: SetRecord[];
+}
+
+export interface SetRecord {
+  kind: string;
+  value: number;
+  /** null: nothing earlier had such a value */
+  was: number | null;
+  /** most reps: the weight they are counted at */
+  atKg?: number;
 }
 
 export interface WorkoutExercise {

@@ -1,6 +1,6 @@
 // Workouts: starting one (from a routine or empty), logging sets, skipping, reordering and replacing exercises,
 // finishing, logging a past workout, editing and duplicating, and the full detail with records and improvements.
-import { e1rm, usesWeight, ymd, pairSets, planSetRest, restDefaultsOf, liftedKg, liftsWeight, muscleSetCount, LIFTED_SQL, TRACKING_SQL, structureChanges, pausedWithin, type Tracking, type RoutineExercise, type ExerciseStatus, type SetKind, type RestByKind, type RestDefaults, type WorkoutExercise, type HomeRecord, type Workout, type WorkoutSummary, type Routine } from "@motus/shared";
+import { e1rm, usesWeight, ymd, pairSets, planSetRest, restDefaultsOf, liftedKg, liftsWeight, muscleSetCount, LIFTED_SQL, TRACKING_SQL, structureChanges, pausedWithin, type Tracking, type RoutineExercise, type ExerciseStatus, type SetKind, type RestByKind, type RestDefaults, type WorkoutExercise, type HomeRecord, type Workout, type WorkoutSummary, type SetRecord, type Routine } from "@motus/shared";
 import type { Router, Ctx } from "../router";
 import type { Sql } from "../db";
 import { camel, id, optId, str, strList, intOrNull, numOrNull, bool, oneOf, isoTime, secondsBetween, visible } from "../util";
@@ -54,8 +54,9 @@ interface RecSet { id: string; kind: string; done?: boolean; weightKg: number | 
 
 /** The records each of `sets` breaks against `prev` (the exercise's earlier working sets), in order, so a set also
  * counts the ones before it and a record is flagged once, not on every set that matches it. Kinds: weight, e1rm,
- * volume, reps, duration, distance. `prev` grows with the sets checked. */
-export function flagRecords(tracking: string | undefined, prev: RecSet[], sets: RecSet[], out: Map<string, string[]>) {
+ * volume, reps, duration, distance. `prev` grows with the sets checked. `detail`, when given, also gets each record's
+ * new value and the best it beat. */
+export function flagRecords(tracking: string | undefined, prev: RecSet[], sets: RecSet[], out: Map<string, string[]>, detail?: Map<string, SetRecord[]>) {
   // assisted exercises log the help taken off as weight: less help is the better lift, and help isn't weight lifted
   const assisted = tracking === "assisted";
   // a weight kept on a set of an exercise that tracks none (from before its tracking changed) is no lift: it sets no
@@ -65,25 +66,30 @@ export function flagRecords(tracking: string | undefined, prev: RecSet[], sets: 
   const best = (f: (s: RecSet) => number) => Math.max(0, ...prev.map(f));
   for (const s of sets) {
     if (!s.done || s.kind === "warmup") continue;
-    const f: string[] = [];
+    const f: string[] = [], d: SetRecord[] = [];
+    // `was` is null when nothing earlier had such a value at all
+    const flag = (kind: string, value: number, was: number | null, atKg?: number) => { f.push(kind); d.push({ kind, value, was, atKg }); };
+    const over = (kind: string, value: number, of: (p: RecSet) => number, margin = 0) => { const top = best(of); if (value > top + margin) flag(kind, value, top || null); };
     const kg = wt(s), reps = s.reps ?? 0;
     if (assisted) {
       const helped = prev.filter((p) => p.weightKg != null && (p.reps ?? 0) > 0);
-      if (s.weightKg != null && reps > 0 && helped.length && kg < Math.min(...helped.map(wt))) f.push("weight");
+      const least = Math.min(...helped.map(wt));
+      if (s.weightKg != null && reps > 0 && helped.length && kg < least) flag("weight", kg, least);
     } else {
-      if (kg > 0 && kg > best(wt)) f.push("weight");
-      if (maxes && (e1rm(kg, reps) ?? 0) > best((p) => e1rm(wt(p), p.reps) ?? 0) + 0.01) f.push("e1rm");
+      if (kg > 0) over("weight", kg, wt);
+      if (maxes) over("e1rm", e1rm(kg, reps) ?? 0, (p) => e1rm(wt(p), p.reps) ?? 0, 0.01);
       const v = liftedKg(kg, reps, tracking);
-      if (v > 0 && v > best((p) => liftedKg(wt(p), p.reps, tracking))) f.push("volume");
+      if (v > 0) over("volume", v, (p) => liftedKg(wt(p), p.reps, tracking));
     }
     // most reps at this weight or more (assisted: this much help or less). A set without weight (push-ups, reps only)
     // is weighed against every set, so it is simply the most reps
     if (reps > 0 && !f.includes("weight")) {
       const most = Math.max(0, ...prev.filter((p) => (assisted ? wt(p) <= kg : wt(p) >= kg)).map((p) => p.reps ?? 0));
-      if (reps > most) f.push("reps");
+      if (reps > most) flag("reps", reps, most || null, kg > 0 ? kg : undefined);
     }
-    if ((s.durationS ?? 0) > best((p) => p.durationS ?? 0)) f.push("duration");
-    if ((Number(s.distanceM) || 0) > best((p) => Number(p.distanceM) || 0)) f.push("distance");
+    over("duration", s.durationS ?? 0, (p) => p.durationS ?? 0);
+    over("distance", Number(s.distanceM) || 0, (p) => Number(p.distanceM) || 0);
+    if (f.length) detail?.set(s.id, d);
     if (f.length) out.set(s.id, f);
     prev.push(s);
   }
@@ -92,10 +98,10 @@ export function flagRecords(tracking: string | undefined, prev: RecSet[], sets: 
 /** Records set in this workout: each done set compared with the best of every earlier session of that exercise (its
  * last RECORD_WINDOW before it, the one rule of findRecords) and the sets before it in this one. One query whatever the history: the record check only
  * looks at bests (and most reps at a weight), so each exercise's earlier done sets come grouped by weight and reps. */
-async function recordsIn(q: Sql, w: any, exercises: any[]): Promise<Map<string, string[]>> {
-  const out = new Map<string, string[]>();
+async function recordsIn(q: Sql, w: any, exercises: any[]) {
+  const out = new Map<string, string[]>(), detail = new Map<string, SetRecord[]>();
   const ids = [...new Set(exercises.map((we) => we.exerciseId))];
-  if (!ids.length) return out;
+  if (!ids.length) return { out, detail };
   const { rows } = await q.query<{ exercise_id: string; warmup: boolean; weight_kg: string | null; reps: number | null; duration_s: number | null; distance_m: string | null }>(
     `WITH sess AS (SELECT we.id, row_number() OVER (PARTITION BY we.exercise_id ORDER BY w.started_at DESC, w.id DESC) AS rn
        FROM workout_exercises we JOIN workouts w ON w.id = we.workout_id
@@ -114,9 +120,9 @@ async function recordsIn(q: Sql, w: any, exercises: any[]): Promise<Map<string, 
   for (const we of exercises) {
     const prev = hist.get(we.exerciseId);
     if (!prev) continue; // the first time is not a record
-    flagRecords(we.exercise?.tracking, [...prev], we.sets, out);
+    flagRecords(we.exercise?.tracking, [...prev], we.sets, out, detail);
   }
-  return out;
+  return { out, detail };
 }
 
 /** Records set since `since`, one per exercise of a workout (its set that broke the most kinds), in time order: the one
@@ -242,7 +248,7 @@ export async function loadWorkout(q: Sql, workoutId: string, today: string): Pro
     return x;
   });
   const prs = await recordsIn(q, workout, workout.exercises);
-  for (const e of workout.exercises) for (const s of e.sets) s.pr = prs.get(s.id) ?? [];
+  for (const e of workout.exercises) for (const s of e.sets) { s.pr = prs.out.get(s.id) ?? []; s.prDetail = prs.detail.get(s.id); }
   // reminders and notes shown during the workout
   const rem = await pendingReminders(q, { routineId: w.routine_id, exerciseIds: wes.map((e: any) => e.exercise_id), today, workoutId });
   workout.reminders = rem.filter((r) => r.targetType === "routine");

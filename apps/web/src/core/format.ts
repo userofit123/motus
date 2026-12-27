@@ -199,5 +199,7 @@ export function setLabel(sets: SetLike[], j: number, sides = false) {
 
 /** The badge word for a set's record kind (the workout page and the running workout say the same): which record it is,
  * since "PR" alone doesn't say, e.g. 32 kg x 8 after 48 kg x 6 is the most reps at 32 kg or more ("Rep PR"). */
-export const prName = (p: string, tracking?: string) => p === "e1rm" ? "1RM PR" : p === "weight" ? (tracking === "assisted" ? "Least help" : "Heaviest") : p === "reps" ? "Rep PR" : p === "volume" ? "Volume PR" : "PR";
+export const prName = (p: string, tracking?: string) => p === "e1rm" ? "1RM PR" : p === "weight" ? (tracking === "assisted" ? "Least help" : "Heaviest") : p === "reps" ? "Rep PR" : p === "volume" ? "Volume PR" : p === "duration" ? "Time PR" : p === "distance" ? "Distance PR" : "PR";
 export const prBadge = (ps: string[], tracking?: string) => (ps.length > 1 ? `${ps.length} PRs` : prName(ps[0] ?? "", tracking));
+/** A record's full name, where there is room to say it (the record details). */
+export const recordName = (p: string, tracking?: string) => p === "e1rm" ? "Best estimated 1RM" : p === "weight" ? (tracking === "assisted" ? "Least help" : "Heaviest weight") : p === "reps" ? "Most reps" : p === "volume" ? "Most volume in one set" : p === "duration" ? "Longest time" : p === "distance" ? "Longest distance" : "Record";

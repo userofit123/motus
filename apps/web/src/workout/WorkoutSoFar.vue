@@ -15,6 +15,8 @@ import Ring from "../components/Ring.vue";
 import BodyMap from "../components/BodyMap.vue";
 import LineChart from "../components/LineChart.vue";
 import HeartRate from "../components/HeartRate.vue";
+import RecordBadge from "../components/RecordBadge.vue";
+import WorkoutRecords from "../components/WorkoutRecords.vue";
 import { useSettings } from "../api/queries";
 import { useLiveHr, hrPoints } from "../native/health";
 
@@ -56,7 +58,7 @@ const rows = computed(() => r.value.perExercise.map((p, i) => {
   const done = p.status === "done" || p.status === "partial", skipped = p.status === "skipped";
   return {
     // warm-ups aren't counted sets, but ticking one has started the exercise
-    p, done, skipped, started: !done && !skipped && e.sets.some((s) => s.done),
+    p, e, done, skipped, started: !done && !skipped && e.sets.some((s) => s.done),
     bestLbl: e.exercise?.tracking === "assisted" ? "Least help" : "Best",
     best: p.best ? fmt.value.set(p.best, e.exercise?.tracking) : "",
     reason: e.skipReason ?? "",
@@ -95,6 +97,8 @@ const rows = computed(() => r.value.perExercise.map((p, i) => {
         <div class="sub">Sets on target</div></div>
     </div>
 
+    <WorkoutRecords :exercises="w.exercises" />
+
     <HeartRate v-if="final && hrSamples.length" :hr="hrSamples" />
     <div v-else-if="hrSamples.length" class="card stat wsf-hr">
       <div class="lbl"><span class="bi"><Icon name="heart" :size="15" /></span>Heart rate</div>
@@ -108,7 +112,7 @@ const rows = computed(() => r.value.perExercise.map((p, i) => {
         <div v-for="(x, i) in rows" :key="x.p.id" class="li click" :class="{ skip: x.skipped }" @click="emit('open', i)">
           <span class="stt" :class="{ done: x.done, part: x.started }"><Icon v-if="x.done" name="check" :size="13" /><Icon v-else-if="x.skipped" name="skip" :size="11" /></span>
           <div class="grow wsf-main">
-            <div class="wsf-name"><span class="t ellipsis">{{ x.p.name }}</span><span v-if="x.p.records" class="pr">PR</span></div>
+            <div class="wsf-name"><span class="t ellipsis">{{ x.p.name }}</span><RecordBadge v-if="x.p.records" :e="x.e" /></div>
             <div class="s wsf-sub">
               <template v-if="x.skipped"><span>Skipped</span><template v-if="x.reason"><span class="sep">·</span><span>{{ x.reason }}</span></template></template>
               <template v-else>
