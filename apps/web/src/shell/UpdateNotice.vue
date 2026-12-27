@@ -67,7 +67,7 @@ onBeforeUnmount(() => { clearTimeout(timer); ro?.disconnect(); root.style.remove
 </script>
 
 <template>
-  <span class="upn-live" role="status">{{ announce }}</span>
+  <span class="sr-only" role="status">{{ announce }}</span>
   <div v-if="shown" ref="el" class="upn">
     <template v-if="removedShown">
       <span class="upn-ic"><Icon name="info" :size="15" /></span>

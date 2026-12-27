@@ -25,8 +25,6 @@
 .upn .btn.tonal { background: color-mix(in srgb, var(--onc) 12%, transparent); color: var(--onc); }
 .upn .ib.plain { grid-area: x; color: inherit; }
 .upn .ib.plain:hover { background: color-mix(in srgb, var(--onc) 10%, transparent); }
-/* the always-there status line that screen readers announce when the notice shows; not seen */
-.upn-live { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* phone: in the bottom dock above the running-workout bars and the tabs, with the MiniBar's edges and flat look; the
    buttons go on their own line under the text, so the title keeps the width. The page's end moves up by its height

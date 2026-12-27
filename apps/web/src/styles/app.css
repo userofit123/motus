@@ -19,6 +19,8 @@ button { font: inherit; color: inherit; }
 .num { font-variant-numeric: tabular-nums; }
 .ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hide { display: none !important; }
+/* words only a screen reader says: not seen, and takes no room */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .center { text-align: center; }
 .pos { color: var(--pos); }
 .neg { color: var(--neg); }
