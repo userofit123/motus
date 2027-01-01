@@ -2,6 +2,11 @@
 
 The top entry's version is the one the release workflow publishes. Add a new `## [x.y.z]` section to release.
 
+## [0.1.62] - 2027-01-01
+
+- Touch a record badge to see which records you broke, each with the old and the new value side by side.
+- The workout summary lists the records you broke.
+
 ## [0.1.61] - 2026-12-25
 
 - The top of a running workout now says "Done at" above the time you'll finish.
